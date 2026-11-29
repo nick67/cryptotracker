@@ -1,6 +1,6 @@
 {
   "ntfy": "",
-  "exported": "2026-11-29T07:40:09.458Z",
+  "exported": "2026-11-29T07:48:16.547Z",
   "rules": [
     {
       "id": "r63",
@@ -125,7 +125,7 @@
       "type": "tech",
       "coin": "solana",
       "kind": "macd_up",
-      "tf": "1h",
+      "tf": "1d",
       "cur": "eur",
       "name": "Solana",
       "sym": "SOL",

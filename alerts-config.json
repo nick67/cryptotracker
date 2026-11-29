@@ -1,6 +1,6 @@
 {
   "ntfy": "",
-  "exported": "2026-11-29T20:15:43.342Z",
+  "exported": "2026-11-29T20:18:22.487Z",
   "rules": [
     {
       "id": "r63",
@@ -118,6 +118,19 @@
       "sym": "SOL",
       "kraken": "SOLEUR",
       "binance": "SOLUSDT"
+    },
+    {
+      "id": "r110",
+      "on": true,
+      "type": "price",
+      "coin": "ripple",
+      "dir": "below",
+      "value": 0.85,
+      "cur": "eur",
+      "name": "XRP",
+      "sym": "XRP",
+      "kraken": "XRPEUR",
+      "binance": "XRPUSDT"
     }
   ]
 }

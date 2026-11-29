@@ -1,6 +1,6 @@
 {
   "ntfy": "",
-  "exported": "2026-11-29T20:18:22.487Z",
+  "exported": "2026-11-29T20:19:24.291Z",
   "rules": [
     {
       "id": "r63",
@@ -129,6 +129,58 @@
       "cur": "eur",
       "name": "XRP",
       "sym": "XRP",
+      "kraken": "XRPEUR",
+      "binance": "XRPUSDT"
+    },
+    {
+      "id": "r111",
+      "on": true,
+      "type": "tech",
+      "coin": "ripple",
+      "kind": "macd_up",
+      "tf": "1h",
+      "name": "XRP",
+      "sym": "XRP",
+      "cur": "eur",
+      "kraken": "XRPEUR",
+      "binance": "XRPUSDT"
+    },
+    {
+      "id": "r112",
+      "on": true,
+      "type": "tech",
+      "coin": "ripple",
+      "kind": "rsi_os",
+      "tf": "1h",
+      "name": "XRP",
+      "sym": "XRP",
+      "cur": "eur",
+      "kraken": "XRPEUR",
+      "binance": "XRPUSDT"
+    },
+    {
+      "id": "r113",
+      "on": true,
+      "type": "tech",
+      "coin": "ripple",
+      "kind": "ema_dn",
+      "tf": "1h",
+      "name": "XRP",
+      "sym": "XRP",
+      "cur": "eur",
+      "kraken": "XRPEUR",
+      "binance": "XRPUSDT"
+    },
+    {
+      "id": "r114",
+      "on": true,
+      "type": "tech",
+      "coin": "ripple",
+      "kind": "piv_dn",
+      "tf": "1h",
+      "name": "XRP",
+      "sym": "XRP",
+      "cur": "eur",
       "kraken": "XRPEUR",
       "binance": "XRPUSDT"
     }

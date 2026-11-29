@@ -1,6 +1,6 @@
 {
   "ntfy": "",
-  "exported": "2026-11-29T07:50:09.688Z",
+  "exported": "2026-11-29T07:50:17.272Z",
   "rules": [
     {
       "id": "r63",
@@ -129,6 +129,32 @@
       "cur": "eur",
       "name": "Solana",
       "sym": "SOL",
+      "kraken": "SOLEUR",
+      "binance": "SOLUSDT"
+    },
+    {
+      "id": "r101",
+      "on": true,
+      "type": "tech",
+      "coin": "solana",
+      "kind": "macd_up",
+      "tf": "1h",
+      "name": "Solana",
+      "sym": "SOL",
+      "cur": "eur",
+      "kraken": "SOLEUR",
+      "binance": "SOLUSDT"
+    },
+    {
+      "id": "r102",
+      "on": true,
+      "type": "tech",
+      "coin": "solana",
+      "kind": "macd_dn",
+      "tf": "1h",
+      "name": "Solana",
+      "sym": "SOL",
+      "cur": "eur",
       "kraken": "SOLEUR",
       "binance": "SOLUSDT"
     }

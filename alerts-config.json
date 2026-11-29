@@ -1,6 +1,6 @@
 {
   "ntfy": "",
-  "exported": "2026-11-29T07:39:56.974Z",
+  "exported": "2026-11-29T07:40:02.658Z",
   "rules": [
     {
       "id": "r63",
@@ -120,19 +120,6 @@
       "binance": "SOLUSDT"
     },
     {
-      "id": "r94",
-      "on": true,
-      "type": "price",
-      "coin": "ripple",
-      "dir": "below",
-      "value": 0.84,
-      "cur": "eur",
-      "name": "XRP",
-      "sym": "XRP",
-      "kraken": "XRPEUR",
-      "binance": "XRPUSDT"
-    },
-    {
       "id": "r95",
       "on": true,
       "type": "tech",
@@ -157,19 +144,6 @@
       "sym": "SOL",
       "kraken": "SOLEUR",
       "binance": "SOLUSDT"
-    },
-    {
-      "id": "r99",
-      "on": true,
-      "type": "price",
-      "coin": "ripple",
-      "dir": "below",
-      "value": 0.83,
-      "cur": "eur",
-      "name": "XRP",
-      "sym": "XRP",
-      "kraken": "XRPEUR",
-      "binance": "XRPUSDT"
     }
   ]
 }

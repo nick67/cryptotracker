@@ -1,6 +1,6 @@
 {
   "ntfy": "",
-  "exported": "2026-11-29T22:03:44.485Z",
+  "exported": "2026-11-29T22:05:08.258Z",
   "rules": [
     {
       "id": "r63",
@@ -126,9 +126,9 @@
       "coin": "ripple",
       "kind": "macd_up",
       "tf": "1h",
+      "cur": "eur",
       "name": "XRP",
       "sym": "XRP",
-      "cur": "eur",
       "kraken": "XRPEUR",
       "binance": "XRPUSDT"
     },
@@ -139,9 +139,9 @@
       "coin": "ripple",
       "kind": "rsi_os",
       "tf": "1h",
+      "cur": "eur",
       "name": "XRP",
       "sym": "XRP",
-      "cur": "eur",
       "kraken": "XRPEUR",
       "binance": "XRPUSDT"
     },
@@ -152,9 +152,9 @@
       "coin": "ripple",
       "kind": "ema_dn",
       "tf": "1h",
+      "cur": "eur",
       "name": "XRP",
       "sym": "XRP",
-      "cur": "eur",
       "kraken": "XRPEUR",
       "binance": "XRPUSDT"
     },
@@ -165,9 +165,9 @@
       "coin": "ripple",
       "kind": "piv_dn",
       "tf": "1h",
+      "cur": "eur",
       "name": "XRP",
       "sym": "XRP",
-      "cur": "eur",
       "kraken": "XRPEUR",
       "binance": "XRPUSDT"
     },

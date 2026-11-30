@@ -1,6 +1,6 @@
 {
   "ntfy": "",
-  "exported": "2026-11-30T09:15:27.994Z",
+  "exported": "2026-11-30T09:15:39.038Z",
   "rules": [
     {
       "id": "r63",
@@ -152,19 +152,6 @@
       "coin": "ripple",
       "kind": "piv_dn",
       "tf": "1h",
-      "cur": "eur",
-      "name": "XRP",
-      "sym": "XRP",
-      "kraken": "XRPEUR",
-      "binance": "XRPUSDT"
-    },
-    {
-      "id": "r118",
-      "on": true,
-      "type": "price",
-      "coin": "ripple",
-      "dir": "below",
-      "value": 0.859,
       "cur": "eur",
       "name": "XRP",
       "sym": "XRP",

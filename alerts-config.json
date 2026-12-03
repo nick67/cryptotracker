@@ -1,6 +1,6 @@
 {
   "ntfy": "",
-  "exported": "2026-12-03T13:06:56.871Z",
+  "exported": "2026-12-03T13:07:11.869Z",
   "rules": [
     {
       "id": "r63",
@@ -126,6 +126,19 @@
       "coin": "solana",
       "kind": "bb_lo",
       "tf": "1d",
+      "cur": "eur",
+      "name": "Solana",
+      "sym": "SOL",
+      "kraken": "SOLEUR",
+      "binance": "SOLUSDT"
+    },
+    {
+      "id": "r166",
+      "on": true,
+      "type": "price",
+      "coin": "solana",
+      "dir": "below",
+      "value": 57,
       "cur": "eur",
       "name": "Solana",
       "sym": "SOL",

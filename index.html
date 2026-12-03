@@ -564,6 +564,10 @@
       <button id="curEUR" class="active">EUR</button>
       <button id="curUSD">USD</button>
     </div>
+    <select id="srcSelect" title="Πηγή τιμών: Αυτόματη (CoinGecko/Kraken/Binance) ή Revolut X. Αν το Revolut X δεν έχει κάποιο νόμισμα ή δεν απαντά, χρησιμοποιείται η αυτόματη πηγή." style="background:var(--panel-2); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:0.4rem 0.5rem;">
+      <option value="auto">Πηγή: Αυτόματη</option>
+      <option value="revolut">Πηγή: Revolut X</option>
+    </select>
     <button id="refreshBtn">↻ Ανανέωση</button>
     <span class="status" id="status"></span>
   </div>
@@ -931,6 +935,59 @@
 
 <script>
 const COINGECKO_BASE = "https://api.coingecko.com/api/v3";
+
+/* ---------- Πηγή τιμών: Revolut X (δημόσιο API χωρίς κλειδί) ---------- */
+const PRICESRC_KEY = "crypto_tracker_pricesrc_v1";
+let priceSource = localStorage.getItem(PRICESRC_KEY) === "revolut" ? "revolut" : "auto";
+const REVX_BASE = "https://revx.revolut.com/api/1.0/public";
+const REVX_INTERVALS = { "1m": 1, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "4h": 240, "1d": 1440, "1w": 10080 };
+let revxChain = Promise.resolve(), revxLast = 0, revxBlockedUntil = 0, revxTkCache = { key: "", at: 0, v: {} };
+function revxFetch(path) {
+  // 1 αίτημα/δευτ. (όριο του Revolut X) — σειριακά, και παύση όταν απαντά 429
+  const run = revxChain.then(async () => {
+    if (Date.now() < revxBlockedUntil) throw new Error("Revolut X σε παύση (όριο αιτημάτων)");
+    const wait = revxLast + 1100 - Date.now();
+    if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    revxLast = Date.now();
+    const res = await fetch(REVX_BASE + path);
+    if (res.status === 429) { const ra = parseInt(res.headers.get("Retry-After")); revxBlockedUntil = Date.now() + (isFinite(ra) ? ra : 3000); throw new Error("Revolut X: 429"); }
+    if (!res.ok) throw new Error("Revolut X: HTTP " + res.status);
+    return res.json();
+  });
+  revxChain = run.catch(() => {});
+  return run;
+}
+function revxSym(coinId) {
+  const c = COIN_LIST.find(x => x.id === coinId);
+  return c ? c.symbol.toUpperCase() + "-" + currency.toUpperCase() : null;
+}
+async function revxTickers(ids) {
+  const syms = Array.from(new Set(ids.map(revxSym).filter(Boolean)));
+  if (!syms.length) return {};
+  const key = syms.join(",");
+  if (revxTkCache.key === key && Date.now() - revxTkCache.at < 8000) return revxTkCache.v;
+  const j = await revxFetch("/tickers?symbols=" + encodeURIComponent(key));
+  const out = {};
+  (j.data || []).forEach(t => {
+    const parts = String(t.symbol).split("/");
+    if (parts.length !== 2 || parts[1].toLowerCase() !== currency) return;
+    const coin = COIN_LIST.find(c => c.symbol.toUpperCase() === parts[0]);
+    if (coin) out[coin.id] = { last: parseFloat(t.last_price), bid: parseFloat(t.bid), ask: parseFloat(t.ask), high: parseFloat(t.high_24h), low: parseFloat(t.low_24h) };
+  });
+  revxTkCache = { key, at: Date.now(), v: out };
+  return out;
+}
+async function revxCandles(coinId, interval, limit) {
+  const min = REVX_INTERVALS[interval];
+  const sym = revxSym(coinId);
+  if (!min || !sym) throw new Error("Revolut X: μη υποστηριζόμενο διάστημα/νόμισμα");
+  const until = Date.now(), since = until - Math.min(limit * 3, 720) * min * 60000;
+  const j = await revxFetch(`/candles/${sym}?interval=${min}&since=${since}&until=${until}`);
+  const rows = (j.data || []).map(c => [Number(c.start), parseFloat(c.open), parseFloat(c.high), parseFloat(c.low), parseFloat(c.close), parseFloat(c.volume)])
+    .filter(r => r.slice(0, 5).every(isFinite)).sort((a, b) => a[0] - b[0]);
+  if (rows.length < 20) throw new Error("Revolut X: πολύ λίγα κεριά (" + rows.length + ")");
+  return rows;
+}
 
 // Per-coin decimal place overrides. Falls back to DEFAULT_DECIMALS when a
 // coin has no override set. Stored as { coinId: 1-4 }.
@@ -1932,6 +1989,15 @@ function setCurrencyButtons() {
 }
 setCurrencyButtons();
 
+document.getElementById("srcSelect").value = priceSource;
+document.getElementById("srcSelect").addEventListener("change", (e) => {
+  priceSource = e.target.value === "revolut" ? "revolut" : "auto";
+  try { localStorage.setItem(PRICESRC_KEY, priceSource); } catch (er) {}
+  revxTkCache = { key: "", at: 0, v: {} }; revxBlockedUntil = 0;
+  loadData();
+  if (typeof currentModalCoinId !== "undefined" && currentModalCoinId && document.getElementById("chartModal").classList.contains("open")) loadModalChart();
+  if (window.__alerts && window.__alerts.onSourceChange) window.__alerts.onSourceChange();
+});
 document.getElementById("curEUR").addEventListener("click", () => {
   currency = "eur";
   localStorage.setItem(CURRENCY_KEY, currency);
@@ -2665,12 +2731,29 @@ async function loadData() {
       fetchBidAsk(watchlist)
     ]);
 
+    let revxNote = "";
+    if (priceSource === "revolut") {
+      try {
+        const tk = await revxTickers(allIds);
+        let n = 0;
+        allIds.forEach(id => {
+          const t = tk[id], m = latestMarketData[id];
+          if (!t || !m || !isFinite(t.last)) return;
+          m.current_price = t.last;
+          if (isFinite(t.high)) m.high_24h = t.high;
+          if (isFinite(t.low)) m.low_24h = t.low;
+          if (isFinite(t.bid) && isFinite(t.ask)) bidAskData[id] = { bid: t.bid, ask: t.ask, source: "Revolut X", denom: currency.toUpperCase() };
+          n++;
+        });
+        revxNote = n ? ` · τιμές: Revolut X (${n}/${allIds.length} νομίσματα)` : " · Revolut X: κανένα από αυτά τα νομίσματα — αυτόματη πηγή";
+      } catch (e) { revxNote = " · Revolut X μη διαθέσιμο — αυτόματη πηγή"; console.warn(e); }
+    }
     const ordered = watchlist.map(id => latestMarketData[id]).filter(Boolean);
     renderCards(ordered);
     renderPortfolio();
 
     statusEl.textContent = "Τελ. ενημέρωση: " + new Date().toLocaleTimeString() +
-      (usedFallback ? " (πηγή: Kraken/Binance — το CoinGecko δεν αποκρίνεται)" : "");
+      (usedFallback ? " (πηγή: Kraken/Binance — το CoinGecko δεν αποκρίνεται)" : "") + revxNote;
     consecutiveLoadFailures = 0;
   } catch (err) {
     consecutiveLoadFailures++;
@@ -6482,6 +6565,9 @@ async function fetchCandlesForCoin(coinId, interval, limit) {
     "1d": 86400e3, "1w": 7*86400e3
   }[interval] || 3600e3;
 
+  if (priceSource === "revolut") {
+    try { return await revxCandles(coinId, interval, limit); } catch (e) { /* αυτόματη πηγή */ }
+  }
   const krakenSymbol = KRAKEN_EUR_MAP[coinId];
   const binanceSymbol = BINANCE_SYMBOL_MAP[coinId];
 
@@ -6520,8 +6606,15 @@ async function loadModalChart() {
   modalHint.textContent = "";
   try {
     let candles; // array of [timestamp, open, high, low, close]
+    let revxOk = false;
+    if (priceSource === "revolut") {
+      try { candles = await revxCandles(currentModalCoinId, currentInterval, currentLimit); revxOk = true; modalHint.textContent = "Δεδομένα Revolut X."; }
+      catch (e) { modalHint.textContent = "Revolut X μη διαθέσιμο για αυτό το νόμισμα/διάστημα — χρησιμοποιείται η αυτόματη πηγή."; }
+    }
 
-    if (dataSource === "kraken") {
+    if (revxOk) {
+      /* candles ήδη φορτωμένα από το Revolut X */
+    } else if (dataSource === "kraken") {
       const krakenSymbol = KRAKEN_EUR_MAP[currentModalCoinId];
       // Compute how far back in seconds we need to go, then use Kraken's
       // `since` parameter so we always get the correct time window regardless
@@ -7341,6 +7434,9 @@ loadData();
   /* ---------- δεδομένα ---------- */
   async function getPrice(coinId) {
     const km = KRAKEN_EUR_MAP[coinId], bm = BINANCE_SYMBOL_MAP[coinId];
+    if (priceSource === "revolut") {
+      try { const t = (await revxTickers([coinId]))[coinId]; if (t && isFinite(t.last)) return t.last; } catch (e) {}
+    }
     try {
       if (currency === "eur" && km) {
         const r = await (await fetch(`${KRAKEN_BASE}/Ticker?pair=${km}`)).json();
@@ -7486,7 +7582,7 @@ loadData();
   try { Object.assign(gh, JSON.parse(localStorage.getItem(GHKEY) || "{}")); } catch (e) {}
   const saveGh = () => { try { localStorage.setItem(GHKEY, JSON.stringify(gh)); } catch (e) {} };
   function buildExport() {
-    return { ntfy: gh.noTopic ? "" : cfg.ntfy, ntfyOn: cfg.ntfyOn !== false, tgOn: cfg.tgOn !== false, exported: new Date().toISOString(),
+    return { priceSource, ntfy: gh.noTopic ? "" : cfg.ntfy, ntfyOn: cfg.ntfyOn !== false, tgOn: cfg.tgOn !== false, exported: new Date().toISOString(),
       rules: cfg.rules.map(r => ({ ...r, name: coinName(r.coin), sym: coinSym(r.coin), cur: r.cur || currency, kraken: KRAKEN_EUR_MAP[r.coin] || null, binance: BINANCE_SYMBOL_MAP[r.coin] || null })) };
   }
   const b64 = (str) => { const bytes = new TextEncoder().encode(str); let bin = ""; bytes.forEach(b => bin += String.fromCharCode(b)); return btoa(bin); };
@@ -7814,6 +7910,7 @@ ${syncHtml}
     });
   }
   window.__alerts = { evaluate, cfg, fire, render, techCheck,
+    onSourceChange: () => { for (const k in candleCache) delete candleCache[k]; if (typeof ghAutoPush === "function") ghAutoPush(); },
     onCoinChange: (id) => { coinBadge(); if (winCoin && $("alertsModal").classList.contains("open")) { winCoin = id; selCoin = id; render(); } } };
 
   const WIN_KEY = "crypto_tracker_alertswin_v1";

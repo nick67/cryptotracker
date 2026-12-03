@@ -1,8 +1,9 @@
 {
+  "priceSource": "revolut",
   "ntfy": "",
   "ntfyOn": false,
   "tgOn": true,
-  "exported": "2026-12-03T15:11:29.699Z",
+  "exported": "2026-12-03T15:25:40.199Z",
   "rules": [
     {
       "id": "r172",

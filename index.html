@@ -7268,7 +7268,7 @@ loadData();
     piv_dn:  "Το κερί κλείνει κάτω από μια γραμμή pivot (PP, S1, S2, S3) που μόλις είχε από πάνω: η τιμή χάνει στήριξη και η ορμή γίνεται πτωτική (πιθανή πώληση)."
   };
   const TFS = ["15m", "1h", "4h", "1d"];
-  let cfg = { rules: [], groups: [], sound: true, browser: false, ntfy: "", tgToken: "", tgChat: "", nextId: 1 };
+  let cfg = { rules: [], groups: [], sound: true, browser: false, ntfy: "", ntfyOn: true, tgOn: true, tgToken: "", tgChat: "", nextId: 1 };
   let state = {}, hist = [];
   try { Object.assign(cfg, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) {}
   try { state = JSON.parse(localStorage.getItem(STKEY) || "{}"); } catch (e) {}
@@ -7331,8 +7331,8 @@ loadData();
     if (cfg.browser && "Notification" in window && Notification.permission === "granted") {
       try { new Notification(title, { body, tag: "ct-" + rule.id }); } catch (e) { /* π.χ. Android Chrome: μόνο μέσω service worker */ }
     }
-    if (cfg.tgToken && cfg.tgChat) tgSend((side === "sell" ? "🔴 " : side === "buy" ? "🟢 " : "🔔 ") + title + "\n" + body).catch(() => {});
-    if (cfg.ntfy) {
+    if (cfg.tgOn !== false && cfg.tgToken && cfg.tgChat) tgSend((side === "sell" ? "🔴 " : side === "buy" ? "🟢 " : "🔔 ") + title + "\n" + body).catch(() => {});
+    if (cfg.ntfyOn !== false && cfg.ntfy) {
       fetch("https://ntfy.sh/", { method: "POST", body: JSON.stringify({ topic: cfg.ntfy, title, message: body, priority: 4, tags: [side === "sell" ? "chart_with_downwards_trend" : side === "buy" ? "chart_with_upwards_trend" : "bell"] }) }).catch(() => {});
     }
     if (document.getElementById("alertsModal").classList.contains("open")) render();
@@ -7486,7 +7486,7 @@ loadData();
   try { Object.assign(gh, JSON.parse(localStorage.getItem(GHKEY) || "{}")); } catch (e) {}
   const saveGh = () => { try { localStorage.setItem(GHKEY, JSON.stringify(gh)); } catch (e) {} };
   function buildExport() {
-    return { ntfy: gh.noTopic ? "" : cfg.ntfy, exported: new Date().toISOString(),
+    return { ntfy: gh.noTopic ? "" : cfg.ntfy, ntfyOn: cfg.ntfyOn !== false, tgOn: cfg.tgOn !== false, exported: new Date().toISOString(),
       rules: cfg.rules.map(r => ({ ...r, name: coinName(r.coin), sym: coinSym(r.coin), cur: r.cur || currency, kraken: KRAKEN_EUR_MAP[r.coin] || null, binance: BINANCE_SYMBOL_MAP[r.coin] || null })) };
   }
   const b64 = (str) => { const bytes = new TextEncoder().encode(str); let bin = ""; bytes.forEach(b => bin += String.fromCharCode(b)); return btoa(bin); };
@@ -7558,6 +7558,8 @@ loadData();
       cfg.rules = data.rules.map(strip);
       cfg.nextId = Math.max(cfg.nextId, ...cfg.rules.map(r => parseInt(String(r.id).replace(/\D/g, "")) || 0)) + 1;
       if (data.ntfy && !cfg.ntfy) cfg.ntfy = data.ntfy;
+      if (typeof data.ntfyOn === "boolean") cfg.ntfyOn = data.ntfyOn;
+      if (typeof data.tgOn === "boolean") cfg.tgOn = data.tgOn;
       state = {}; ghSkipAuto = true; save(); ghSkipAuto = false; saveState(); badge(); render();
       ghSetStatus(`✔ Φορτώθηκαν ${cfg.rules.length} κανόνες από το GitHub.`, true);
     } catch (e) { ghSetStatus("✖ " + (e.message || "Αποτυχία"), false); }
@@ -7645,11 +7647,13 @@ loadData();
         <label class="al-row"><input type="checkbox" id="alSound" ${cfg.sound ? "checked" : ""}> Ήχος</label>
         <label class="al-row"><input type="checkbox" id="alBrowser" ${cfg.browser && perm !== "denied" && perm !== "unsupported" ? "checked" : ""} ${perm === "unsupported" ? "disabled" : ""}> Ειδοποιήσεις browser
           <span class="al-note">${perm === "denied" ? "(αποκλεισμένες από τον browser)" : perm === "unsupported" ? "(δεν υποστηρίζονται εδώ)" : ""}</span></label>
-        <div class="al-row"><label class="al-note">Push μέσω ntfy.sh (προαιρετικό · άδειο θέμα = ανενεργό) — θέμα:</label>
+        <label class="al-row" style="margin-top:0.4rem;"><input type="checkbox" id="ntfyOn" ${cfg.ntfyOn !== false ? "checked" : ""}> <b>ntfy ενεργό</b> <span class="al-note">(τα πεδία μένουν αποθηκευμένα)</span></label>
+        <div class="al-row" style="${cfg.ntfyOn !== false ? "" : "opacity:0.5;"}"><label class="al-note">Push μέσω ntfy.sh — θέμα:</label>
           <input type="text" id="alNtfy" value="${esc(cfg.ntfy)}" placeholder="π.χ. nikos-crypto-8x2k" style="flex:1; min-width:10rem;">
           <button id="alNtfyTest">Δοκιμή</button></div>
         <div class="al-add" style="margin-top:0.6rem;">
-          <div class="al-note"><b>Telegram (προαιρετικό)</b> — μήνυμα σε προσωπική συνομιλία με bot. Ο token είναι κωδικός: αποθηκεύεται μόνο σε αυτόν τον browser και στέλνεται μόνο στο api.telegram.org.</div>
+          <label class="al-row"><input type="checkbox" id="tgOn" ${cfg.tgOn !== false ? "checked" : ""}> <b>Telegram ενεργό</b> <span class="al-note">(τα πεδία μένουν αποθηκευμένα)</span></label>
+          <div class="al-note" style="${cfg.tgOn !== false ? "" : "opacity:0.5;"}"><b>Telegram (προαιρετικό)</b> — μήνυμα σε προσωπική συνομιλία με bot. Ο token είναι κωδικός: αποθηκεύεται μόνο σε αυτόν τον browser και στέλνεται μόνο στο api.telegram.org.</div>
           <input type="password" id="tgToken" value="${esc(cfg.tgToken)}" placeholder="Bot token (από το @BotFather)" autocomplete="off">
           <div class="al-valrow"><input type="text" id="tgChat" value="${esc(cfg.tgChat)}" placeholder="Chat ID"><button id="tgFind" title="Βρίσκει το chat id από το τελευταίο μήνυμα που έστειλες στο bot">Εύρεση</button><button id="tgTest">Δοκιμή</button></div>
           <div id="tgStatus" class="al-note"></div>
@@ -7798,6 +7802,8 @@ ${syncHtml}
       try { const j = await (await tgSend("🔔 Crypto Tracker: δοκιμαστικό μήνυμα ✔")).json(); tgSt(j.ok ? "✔ Στάλθηκε. Έλεγξε το Telegram." : "✖ " + (j.description || "Αποτυχία"), !!j.ok); }
       catch (e) { tgSt("✖ Αποτυχία σύνδεσης με το Telegram.", false); }
     });
+    $("ntfyOn").addEventListener("change", (e) => { cfg.ntfyOn = e.target.checked; save(); render(); });
+    $("tgOn").addEventListener("change", (e) => { cfg.tgOn = e.target.checked; save(); render(); });
     $("alNtfy").addEventListener("change", (e) => { cfg.ntfy = e.target.value.trim().replace(/[^\w-]/g, ""); save(); render(); });
     $("alNtfyTest").addEventListener("click", () => {
       const t = $("alNtfy").value.trim().replace(/[^\w-]/g, "");

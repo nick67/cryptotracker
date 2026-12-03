@@ -1,9 +1,9 @@
 {
-  "priceSource": "auto",
+  "priceSource": "revolut",
   "ntfy": "",
   "ntfyOn": false,
   "tgOn": true,
-  "exported": "2026-12-03T15:48:29.291Z",
+  "exported": "2026-12-03T16:04:03.903Z",
   "rules": [
     {
       "id": "r172",
@@ -129,45 +129,6 @@
       "coin": "solana",
       "kind": "piv_dn",
       "tf": "1h",
-      "cur": "eur",
-      "name": "Solana",
-      "sym": "SOL",
-      "kraken": "SOLEUR",
-      "binance": "SOLUSDT"
-    },
-    {
-      "id": "r182",
-      "on": true,
-      "type": "price",
-      "coin": "solana",
-      "dir": "below",
-      "value": 59.7,
-      "cur": "eur",
-      "name": "Solana",
-      "sym": "SOL",
-      "kraken": "SOLEUR",
-      "binance": "SOLUSDT"
-    },
-    {
-      "id": "r183",
-      "on": true,
-      "type": "price",
-      "coin": "solana",
-      "dir": "above",
-      "value": 63,
-      "cur": "eur",
-      "name": "Solana",
-      "sym": "SOL",
-      "kraken": "SOLEUR",
-      "binance": "SOLUSDT"
-    },
-    {
-      "id": "r184",
-      "on": true,
-      "type": "price",
-      "coin": "solana",
-      "dir": "below",
-      "value": 62.1,
       "cur": "eur",
       "name": "Solana",
       "sym": "SOL",

@@ -3,7 +3,7 @@
   "ntfy": "",
   "ntfyOn": false,
   "tgOn": true,
-  "exported": "2026-12-04T05:20:16.155Z",
+  "exported": "2026-12-04T05:20:33.569Z",
   "rules": [
     {
       "id": "r172",
@@ -298,6 +298,19 @@
       "coin": "ripple",
       "dir": "below",
       "value": 0.77,
+      "cur": "eur",
+      "name": "XRP",
+      "sym": "XRP",
+      "kraken": "XRPEUR",
+      "binance": "XRPUSDT"
+    },
+    {
+      "id": "r211",
+      "on": true,
+      "type": "price",
+      "coin": "ripple",
+      "dir": "above",
+      "value": 0.8,
       "cur": "eur",
       "name": "XRP",
       "sym": "XRP",

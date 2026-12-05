@@ -3,7 +3,7 @@
   "ntfy": "",
   "ntfyOn": false,
   "tgOn": true,
-  "exported": "2026-12-04T23:37:08.228Z",
+  "exported": "2026-12-05T08:30:15.237Z",
   "rules": [
     {
       "id": "r172",
@@ -253,51 +253,12 @@
       "binance": "XRPUSDT"
     },
     {
-      "id": "r212",
-      "on": true,
-      "type": "price",
-      "coin": "ripple",
-      "dir": "above",
-      "value": 0.796,
-      "cur": "eur",
-      "name": "XRP",
-      "sym": "XRP",
-      "kraken": "XRPEUR",
-      "binance": "XRPUSDT"
-    },
-    {
-      "id": "r215",
-      "on": true,
-      "type": "price",
-      "coin": "ripple",
-      "dir": "below",
-      "value": 0.775,
-      "cur": "eur",
-      "name": "XRP",
-      "sym": "XRP",
-      "kraken": "XRPEUR",
-      "binance": "XRPUSDT"
-    },
-    {
       "id": "r218",
       "on": true,
       "type": "tech",
       "coin": "solana",
       "kind": "macd_dn",
       "tf": "1d",
-      "cur": "eur",
-      "name": "Solana",
-      "sym": "SOL",
-      "kraken": "SOLEUR",
-      "binance": "SOLUSDT"
-    },
-    {
-      "id": "r219",
-      "on": true,
-      "type": "price",
-      "coin": "solana",
-      "dir": "above",
-      "value": 59,
       "cur": "eur",
       "name": "Solana",
       "sym": "SOL",

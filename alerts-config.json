@@ -3,7 +3,7 @@
   "ntfy": "",
   "ntfyOn": false,
   "tgOn": true,
-  "exported": "2026-12-07T15:10:59.681Z",
+  "exported": "2026-12-07T15:12:16.690Z",
   "rules": [
     {
       "id": "r172",
@@ -149,7 +149,7 @@
       "binance": "SOLUSDT"
     },
     {
-      "id": "r231",
+      "id": "r233",
       "on": true,
       "type": "price",
       "coin": "solana",

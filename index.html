@@ -7459,7 +7459,9 @@ loadData();
     ema_up:   { label: "EMA 20 πάνω από EMA 50 (golden cross)", side: "buy" },
     ema_dn:   { label: "EMA 20 κάτω από EMA 50 (death cross)", side: "sell" },
     piv_up:   { label: "Διάσπαση pivot προς τα πάνω (κλείσιμο πάνω από γραμμή)", side: "buy" },
-    piv_dn:   { label: "Διάσπαση pivot προς τα κάτω (κλείσιμο κάτω από γραμμή)", side: "sell" }
+    piv_dn:   { label: "Διάσπαση pivot προς τα κάτω (κλείσιμο κάτω από γραμμή)", side: "sell" },
+    big_up:   { label: "Ισχυρή άνοδος με μεγάλο όγκο (μεγάλο πράσινο κερί)", side: "buy" },
+    big_dn:   { label: "Ισχυρή πτώση με μεγάλο όγκο (μεγάλο κόκκινο κερί)", side: "sell" }
   };
   const TECH_INFO = {
     rsi_os:  "Ο RSI έπεσε κάτω από 30: η τιμή έχει πέσει πολύ γρήγορα και μπορεί να ανακάμψει (πιθανή αγορά).",
@@ -7471,7 +7473,9 @@ loadData();
     ema_up:  "Ο γρήγορος μέσος (EMA 20) περνά πάνω από τον αργό (EMA 50): ξεκινά ανοδική τάση (golden cross, πιθανή αγορά).",
     ema_dn:  "Ο γρήγορος μέσος (EMA 20) περνά κάτω από τον αργό (EMA 50): ξεκινά πτωτική τάση (death cross, πιθανή πώληση).",
     piv_up:  "Το κερί κλείνει πάνω από μια γραμμή pivot (PP, R1, R2, R3) που μόλις είχε από κάτω: η τιμή ξεπερνά αντίσταση και η ορμή γίνεται ανοδική (πιθανή αγορά).",
-    piv_dn:  "Το κερί κλείνει κάτω από μια γραμμή pivot (PP, S1, S2, S3) που μόλις είχε από πάνω: η τιμή χάνει στήριξη και η ορμή γίνεται πτωτική (πιθανή πώληση)."
+    piv_dn:  "Το κερί κλείνει κάτω από μια γραμμή pivot (PP, S1, S2, S3) που μόλις είχε από πάνω: η τιμή χάνει στήριξη και η ορμή γίνεται πτωτική (πιθανή πώληση).",
+    big_up:  "Ένα κερί με πολύ μεγάλο πράσινο σώμα (τουλάχιστον 2,5 φορές το μέσο των τελευταίων 20) και όγκο τουλάχιστον διπλάσιο από τον μέσο: δυνατή αγοραστική κίνηση.",
+    big_dn:  "Ένα κερί με πολύ μεγάλο κόκκινο σώμα (τουλάχιστον 2,5 φορές το μέσο των τελευταίων 20) και όγκο τουλάχιστον διπλάσιο από τον μέσο: δυνατή πωλητική κίνηση — όπως στο παράδειγμα με το βέλος."
   };
   const TFS = ["15m", "1h", "4h", "1d"];
   let cfg = { rules: [], groups: [], sound: true, browser: false, ntfy: "", ntfyOn: true, tgOn: true, tgToken: "", tgChat: "", nextId: 1 };
@@ -7615,6 +7619,19 @@ loadData();
       if (!isFinite(a) || !isFinite(b)) return null;
       if (kind === "ema_up" && a <= 0 && b > 0) return hit("ο EMA 20 διέσχισε προς τα πάνω τον EMA 50");
       if (kind === "ema_dn" && a >= 0 && b < 0) return hit("ο EMA 20 διέσχισε προς τα κάτω τον EMA 50");
+    } else if (kind === "big_up" || kind === "big_dn") {
+      // μεγάλο κερί (σώμα ≥ 2,5× του μέσου) ΜΕ μεγάλο όγκο (≥ 2× του μέσου) — κλειστό κερί
+      if (n < 25) return null;
+      const L = cs[n - 1], prev = cs.slice(n - 21, n - 1);
+      const body = Math.abs(L[4] - L[1]), avgBody = prev.reduce((s, x) => s + Math.abs(x[4] - x[1]), 0) / prev.length;
+      const vols = prev.map(x => x[5]).filter(v => isFinite(v) && v > 0), vol = L[5];
+      if (vols.length < 10 || !isFinite(vol) || !(avgBody > 0)) return null;
+      const avgVol = vols.reduce((s, v) => s + v, 0) / vols.length, bm = body / avgBody, vm = vol / avgVol;
+      const pct = (L[4] - L[1]) / L[1] * 100;
+      if (bm >= 2.5 && vm >= 2) {
+        if (kind === "big_dn" && L[4] < L[1]) return hit(`ισχυρή πτώση ${pct.toFixed(1)}% σε ένα κερί, με όγκο ×${vm.toFixed(1)} του μέσου`);
+        if (kind === "big_up" && L[4] > L[1]) return hit(`ισχυρή άνοδος +${pct.toFixed(1)}% σε ένα κερί, με όγκο ×${vm.toFixed(1)} του μέσου`);
+      }
     } else if (kind === "piv_up" || kind === "piv_dn") {
       const lv = pivotLevels(cs, tf);
       if (!lv) return null;

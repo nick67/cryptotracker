@@ -978,6 +978,19 @@ function bookCheck(r, m) {
 }
 
 async function fetchBook(coinId) {
+  let revxNote = "";
+  if (priceSource === "revolut") {
+    try {
+      const b = await revxBook(coinId);
+      if (b.bids.length >= 10 && b.asks.length >= 10) return b;
+      revxNote = `Revolut X: ${Math.min(b.bids.length, b.asks.length)} μόνο επίπεδα`;
+    } catch (e) { revxNote = e.message || "Revolut X μη διαθέσιμο"; }
+  }
+  const out = await fetchBookAuto(coinId);
+  if (revxNote) out.note = revxNote + " — χρησιμοποιείται " + out.src;
+  return out;
+}
+async function fetchBookAuto(coinId) {
   const km = KRAKEN_EUR_MAP[coinId], bm = BINANCE_SYMBOL_MAP[coinId];
   if (currency === "eur" && km) {
     const res = await fetch(`${KRAKEN_BASE}/Depth?pair=${km}&count=200`);
@@ -996,7 +1009,7 @@ async function fetchBook(coinId) {
 
 /* ---------- Πηγή τιμών: Revolut X (δημόσιο API χωρίς κλειδί) ---------- */
 const PRICESRC_KEY = "crypto_tracker_pricesrc_v1";
-let priceSource = localStorage.getItem(PRICESRC_KEY) === "revolut" ? "revolut" : "auto";
+let priceSource = localStorage.getItem(PRICESRC_KEY) === "auto" ? "auto" : "revolut"; // προεπιλογή: Revolut X (με εφεδρικό Kraken/Binance)
 const REVX_BASE = "https://revx.revolut.com/api/1.0/public"; // το Revolut X δεν επιτρέπει CORS: οι κλήσεις περνούν από το Cloudflare Worker
 const WORKERURL_KEY = "crypto_tracker_workerurl_v1";
 const DEFAULT_WORKER_URL = "https://crypto-tracker-alerts.uvnick.workers.dev";
@@ -1037,6 +1050,16 @@ async function revxTickers(ids) {
   });
   revxTkCache = { key, at: Date.now(), v: out };
   return out;
+}
+async function revxBook(coinId) {
+  const sym = revxSym(coinId);
+  if (!sym) throw new Error("Revolut X: μη υποστηριζόμενο νόμισμα");
+  const j = await revxFetch(`/order-book/${sym}?limit=100`);
+  const d = j.data || {};
+  const conv = (a) => (a || []).map(x => [parseFloat(x.price), parseFloat(x.quantity)]).filter(x => isFinite(x[0]) && isFinite(x[1]));
+  const bids = conv(d.bids).sort((a, b) => b[0] - a[0]), asks = conv(d.asks).sort((a, b) => a[0] - b[0]);
+  if (!bids.length || !asks.length) throw new Error("Revolut X: κενό βιβλίο");
+  return { src: "Revolut X", denom: currency === "eur" ? "€" : "$", bids, asks };
 }
 async function revxCandles(coinId, interval, limit) {
   const min = REVX_INTERVALS[interval];
@@ -4723,7 +4746,7 @@ async function loadOrderBook(live) {
       <div>Όγκος bids (${bids.length} επίπεδα): <b style="color:var(--green)">${formatCompact(totalBidVol)}</b></div>
       <div>Όγκος asks (${asks.length} επίπεδα): <b style="color:var(--red)">${formatCompact(totalAskVol)}</b></div>
     `;
-    statusEl4.textContent = `Πηγή: ${src} · Ενημερώθηκε ${new Date().toLocaleTimeString("el-GR")}${document.getElementById("obLive").checked ? " · ζωντανά" : ""} · το γράφημα δείχνει τα 25 κοντινότερα επίπεδα`;
+    statusEl4.textContent = `Πηγή: ${src}${bk.note ? " (" + bk.note + ")" : ""} · Ενημερώθηκε ${new Date().toLocaleTimeString("el-GR")}${document.getElementById("obLive").checked ? " · ζωντανά" : ""} · το γράφημα δείχνει τα 25 κοντινότερα επίπεδα`;
   } catch (err) {
     console.error("Order book error:", err);
     statusEl4.textContent = `Σφάλμα: ${err.message}`;

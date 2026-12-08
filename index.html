@@ -485,9 +485,11 @@
     </div>
     <div style="display:flex; gap:0.5rem; align-items:center; margin-bottom:0.7rem; flex-wrap:wrap;">
       <span id="orderBookStatus" style="color:var(--text-dim); font-size:0.82rem;"></span>
+      <label style="font-size:0.8rem; color:var(--text-dim); cursor:pointer;" title="Ανανέωση του βιβλίου κάθε 5 δευτερόλεπτα όσο το παράθυρο είναι ανοιχτό"><input type="checkbox" id="obLive" checked> Ζωντανά (5 δευτ.)</label>
       <button id="orderBookRefreshBtn" style="margin-left:auto; border-color:#22c55e; color:#22c55e; font-size:0.8rem; padding:0.25rem 0.6rem;">↻ Ανανέωση</button>
     </div>
-    <div style="position:relative; height:520px;">
+    <div id="obMetrics" style="margin-bottom:0.6rem; font-size:0.85rem;"></div>
+    <div style="position:relative; height:400px;">
       <canvas id="orderBookChart"></canvas>
     </div>
     <div id="orderBookSummary" style="display:flex; gap:1.5rem; flex-wrap:wrap; margin-top:0.8rem; font-size:0.85rem; color:var(--text-dim);"></div>
@@ -936,10 +938,69 @@
 <script>
 const COINGECKO_BASE = "https://api.coingecko.com/api/v3";
 
+
+/* ---------- Βιβλίο εντολών: μετρήσεις ---------- */
+function bookMetrics(bids, asks) {
+  if (!bids || !asks || !bids.length || !asks.length) return null;
+  const bb = bids[0][0], ba = asks[0][0], mid = (bb + ba) / 2;
+  const cov = Math.min((mid - bids[bids.length - 1][0]) / mid * 100, (asks[asks.length - 1][0] - mid) / mid * 100); // πόσο βάθος καλύπτουν τα δεδομένα
+  const band = (pct) => {
+    const eff = Math.min(pct, cov); let b = 0, a = 0;
+    for (const [p, q] of bids) if (p >= mid * (1 - eff / 100)) b += q;
+    for (const [p, q] of asks) if (p <= mid * (1 + eff / 100)) a += q;
+    return { eff, bid: b, ask: a, imb: (a + b) > 0 ? b / (a + b) : 0.5 };
+  };
+  const wall = (side, arr) => {
+    const lim = Math.min(2, cov), w = arr.filter(([p]) => Math.abs(p - mid) / mid * 100 <= lim);
+    if (w.length < 8) return null;
+    const qs = w.map(x => x[1]).sort((x, y) => x - y), med = qs[Math.floor(qs.length / 2)];
+    if (!(med > 0)) return null;
+    let best = null;
+    for (const [p, q] of w) { const m = q / med; if (!best || m > best.mult) best = { side, price: p, qty: q, mult: m, dist: (p - mid) / mid * 100 }; }
+    return best;
+  };
+  return { mid, bestBid: bb, bestAsk: ba, spreadPct: (ba - bb) / mid * 100, cov, bands: { "0.5": band(0.5), "1": band(1), "2": band(2) }, wallBid: wall("bid", bids), wallAsk: wall("ask", asks) };
+}
+const bookFmtP = (v) => v >= 100 ? v.toFixed(2) : v >= 1 ? v.toFixed(3) : Number(v.toPrecision(3)).toString();
+function bookCheck(r, m) {
+  // επιστρέφει { now, off, text, side, title } — now: ισχύει η συνθήκη, off: έχει καθαρά εξαφανιστεί (επανεξοπλισμός)
+  const b1 = m.bands["1"];
+  if (r.kind === "imb_buy" || r.kind === "imb_sell") {
+    const buy = r.kind === "imb_buy", pct = (buy ? b1.imb : 1 - b1.imb) * 100;
+    return { now: pct >= r.value, off: pct < r.value - 5, side: buy ? "buy" : "sell",
+      title: buy ? "πίεση αγοράς στο βιβλίο εντολών" : "πίεση πώλησης στο βιβλίο εντολών",
+      text: `${Math.round(b1.imb * 100)}% αγορές / ${Math.round((1 - b1.imb) * 100)}% πωλήσεις στο ±${Number(b1.eff.toFixed(2))}% γύρω από την τιμή` };
+  }
+  const buy = r.kind === "wall_buy", w = buy ? m.wallBid : m.wallAsk;
+  return { now: !!w && w.mult >= r.value, off: !w || w.mult < r.value * 0.6, side: buy ? "buy" : "sell",
+    title: buy ? "τοίχος αγορών στο βιβλίο (πιθανή στήριξη)" : "τοίχος πωλήσεων στο βιβλίο (πιθανή αντίσταση)",
+    text: w ? `εντολή ×${Math.round(w.mult)} του τυπικού επιπέδου στα ${bookFmtP(w.price)} (${w.dist > 0 ? "+" : ""}${w.dist.toFixed(2)}% από την τιμή)` : "" };
+}
+
+async function fetchBook(coinId) {
+  const km = KRAKEN_EUR_MAP[coinId], bm = BINANCE_SYMBOL_MAP[coinId];
+  if (currency === "eur" && km) {
+    const res = await fetch(`${KRAKEN_BASE}/Depth?pair=${km}&count=200`);
+    const data = await res.json();
+    const key = Object.keys(data.result || {})[0];
+    if (!key) throw new Error("Δεν βρέθηκαν δεδομένα.");
+    return { src: "Kraken", denom: "€", bids: data.result[key].bids.map(b => [parseFloat(b[0]), parseFloat(b[1])]), asks: data.result[key].asks.map(a => [parseFloat(a[0]), parseFloat(a[1])]) };
+  }
+  if (bm) {
+    const res = await fetch(`${BINANCE_BASE}/depth?symbol=${bm}&limit=500`);
+    const data = await res.json();
+    return { src: "Binance", denom: "$", bids: (data.bids || []).map(b => [parseFloat(b[0]), parseFloat(b[1])]), asks: (data.asks || []).map(a => [parseFloat(a[0]), parseFloat(a[1])]) };
+  }
+  throw new Error("Δεν υπάρχει βιβλίο εντολών για αυτό το νόμισμα.");
+}
+
 /* ---------- Πηγή τιμών: Revolut X (δημόσιο API χωρίς κλειδί) ---------- */
 const PRICESRC_KEY = "crypto_tracker_pricesrc_v1";
 let priceSource = localStorage.getItem(PRICESRC_KEY) === "revolut" ? "revolut" : "auto";
-const REVX_BASE = "https://revx.revolut.com/api/1.0/public";
+const REVX_BASE = "https://revx.revolut.com/api/1.0/public"; // το Revolut X δεν επιτρέπει CORS: οι κλήσεις περνούν από το Cloudflare Worker
+const WORKERURL_KEY = "crypto_tracker_workerurl_v1";
+const DEFAULT_WORKER_URL = "https://crypto-tracker-alerts.uvnick.workers.dev";
+let workerUrl = (localStorage.getItem(WORKERURL_KEY) ?? DEFAULT_WORKER_URL).trim().replace(/\/+$/, "");
 const REVX_INTERVALS = { "1m": 1, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "4h": 240, "1d": 1440, "1w": 10080 };
 let revxChain = Promise.resolve(), revxLast = 0, revxBlockedUntil = 0, revxTkCache = { key: "", at: 0, v: {} };
 function revxFetch(path) {
@@ -949,10 +1010,10 @@ function revxFetch(path) {
     const wait = revxLast + 1100 - Date.now();
     if (wait > 0) await new Promise(r => setTimeout(r, wait));
     revxLast = Date.now();
-    const res = await fetch(REVX_BASE + path);
+    const res = await fetch((workerUrl ? workerUrl + "/revx" : REVX_BASE) + path);
     if (res.status === 429) { const ra = parseInt(res.headers.get("Retry-After")); revxBlockedUntil = Date.now() + (isFinite(ra) ? ra : 3000); throw new Error("Revolut X: 429"); }
     if (!res.ok) throw new Error("Revolut X: HTTP " + res.status);
-    return res.json();
+    try { return await res.json(); } catch (e) { throw new Error("Το Worker δεν απάντησε σωστά (έχεις ανεβάσει το νέο worker.js;)"); }
   });
   revxChain = run.catch(() => {});
   return run;
@@ -2746,7 +2807,7 @@ async function loadData() {
           n++;
         });
         revxNote = n ? ` · τιμές: Revolut X (${n}/${allIds.length} νομίσματα)` : " · Revolut X: κανένα από αυτά τα νομίσματα — αυτόματη πηγή";
-      } catch (e) { revxNote = " · Revolut X μη διαθέσιμο — αυτόματη πηγή"; console.warn(e); }
+      } catch (e) { revxNote = " · Revolut X μη διαθέσιμο (" + (e.message || "σφάλμα") + ") — αυτόματη πηγή"; console.warn(e); }
     }
     const ordered = watchlist.map(id => latestMarketData[id]).filter(Boolean);
     renderCards(ordered);
@@ -4301,16 +4362,24 @@ document.getElementById("snapshotBtn").addEventListener("click", async () => {
    ===================================================== */
 let orderBookChartInstance = null;
 
+let obTimer = 0, obBusy = false;
+const obHist = {}; // coinId -> [{t, v}] ιστορικό ανισορροπίας (±1%) όσο είναι ανοιχτό το παράθυρο
+function obLiveSync() {
+  clearInterval(obTimer); obTimer = 0;
+  const open = document.getElementById("orderBookModal").classList.contains("open");
+  if (open && document.getElementById("obLive").checked) obTimer = setInterval(() => { if (!document.hidden) loadOrderBook(true); }, 5000);
+}
 document.getElementById("orderBookBtn").addEventListener("click", () => {
   document.getElementById("orderBookModal").classList.add("open");
-  loadOrderBook();
+  loadOrderBook(); obLiveSync();
 });
 document.getElementById("closeOrderBookBtn").addEventListener("click", () => {
-  document.getElementById("orderBookModal").classList.remove("open");
+  document.getElementById("orderBookModal").classList.remove("open"); obLiveSync();
 });
 document.getElementById("orderBookModal").addEventListener("click", (e) => {
-  if (e.target.id === "orderBookModal") document.getElementById("orderBookModal").classList.remove("open");
+  if (e.target.id === "orderBookModal") { document.getElementById("orderBookModal").classList.remove("open"); obLiveSync(); }
 });
+document.getElementById("obLive").addEventListener("change", obLiveSync);
 document.getElementById("orderBookRefreshBtn").addEventListener("click", loadOrderBook);
 
 /* =====================================================
@@ -4581,63 +4650,84 @@ const splitCrosshairPlugin = {
 };
 if (typeof Chart !== "undefined") Chart.register(splitCrosshairPlugin);
 
-async function loadOrderBook() {
+function obMetricsHtml(m, denom, coinId) {
+  const f = (v) => Number(v.toFixed(2));
+  const rows = ["0.5", "1", "2"].map(k => {
+    const b = m.bands[k], bp = Math.round(b.imb * 100);
+    return `<div style="display:flex; align-items:center; gap:0.5rem; margin:0.18rem 0;">
+      <span style="width:4.2rem; color:var(--text-dim);" title="Όγκος εντολών μέσα σε αυτή την απόσταση από την τιμή">±${f(b.eff)}%</span>
+      <div style="flex:1; height:14px; display:flex; border-radius:4px; overflow:hidden;"><div style="width:${bp}%; background:#3ddc97;"></div><div style="flex:1; background:#ff5c6c;"></div></div>
+      <span style="width:6.5rem; text-align:right;"><b style="color:var(--green)">${bp}%</b> / <b style="color:var(--red)">${100 - bp}%</b></span></div>`;
+  }).join("");
+  const i1 = m.bands["1"].imb;
+  const verdict = i1 >= 0.65 ? `<b style="color:var(--green)">Ισχυρή πίεση αγοράς</b>` : i1 <= 0.35 ? `<b style="color:var(--red)">Ισχυρή πίεση πώλησης</b>` : `<b>Ισορροπία</b>`;
+  const wl = (w, name) => w ? `${name}: <b>×${Math.round(w.mult)}</b> του τυπικού επιπέδου στα ${denom}${bookFmtP(w.price)} (${w.dist > 0 ? "+" : ""}${w.dist.toFixed(2)}%)` : `${name}: —`;
+  const h = obHist[coinId] || [];
+  let spark = "";
+  if (h.length > 2) {
+    const W = 300, H = 40, t0 = h[0].t, t1 = h[h.length - 1].t || t0 + 1;
+    const pts = h.map(x => `${((x.t - t0) / Math.max(1, t1 - t0) * W).toFixed(1)},${(H - x.v * H).toFixed(1)}`).join(" ");
+    spark = `<div style="margin-top:0.35rem;"><span style="color:var(--text-dim);">Τάση ανισορροπίας (αγορές %, τελευταία ${Math.max(1, Math.round((t1 - t0) / 60000))} λεπτά):</span>
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="display:block; width:100%; height:42px; background:rgba(255,255,255,0.03); border-radius:4px;">
+        <line x1="0" y1="${H / 2}" x2="${W}" y2="${H / 2}" stroke="rgba(255,255,255,0.2)" stroke-dasharray="3 3"/>
+        <polyline fill="none" stroke="#4f8cff" stroke-width="1.5" vector-effect="non-scaling-stroke" points="${pts}"/></svg></div>`;
+  }
+  const cov = m.cov < 2 ? `<div style="color:var(--text-dim); font-size:0.78rem; margin-top:0.2rem;">Το βάθος που φορτώνεται καλύπτει ±${f(m.cov)}% γύρω από την τιμή.</div>` : "";
+  return `<div style="border:1px solid var(--border); border-radius:8px; padding:0.5rem 0.7rem;">
+    <div style="display:flex; justify-content:space-between; gap:1rem; flex-wrap:wrap;"><span>Ανισορροπία αγορών / πωλήσεων: ${verdict}</span><span style="color:var(--text-dim);">Spread ${m.spreadPct.toFixed(3)}%</span></div>
+    ${rows}
+    <div style="margin-top:0.3rem;">${wl(m.wallBid, "🟢 Μεγαλύτερος τοίχος αγορών")}<br>${wl(m.wallAsk, "🔴 Μεγαλύτερος τοίχος πωλήσεων")}</div>
+    ${spark}${cov}
+    <div style="color:var(--text-dim); font-size:0.76rem; margin-top:0.3rem;">Ενδεικτικά: οι μεγάλες εντολές μπορεί να είναι ψεύτικες (spoofing) και να αποσυρθούν. Αξία έχει όταν η εικόνα επιμένει.</div></div>`;
+}
+
+async function loadOrderBook(live) {
+  if (obBusy) return;
   const statusEl4 = document.getElementById("orderBookStatus");
   const titleEl = document.getElementById("orderBookTitle");
   const summaryEl = document.getElementById("orderBookSummary");
+  const metricsEl = document.getElementById("obMetrics");
 
   if (!currentModalCoinId) return;
+  const coinId = currentModalCoinId;
   const coinName = modalTitle.textContent.split(" —")[0].trim();
   titleEl.textContent = `📶 Προσφορά / Ζήτηση — ${coinName}`;
-  statusEl4.textContent = "Φόρτωση...";
-  summaryEl.innerHTML = "";
-
+  if (!live) { statusEl4.textContent = "Φόρτωση..."; summaryEl.innerHTML = ""; metricsEl.innerHTML = ""; }
+  obBusy = true;
   try {
-    let bids = [], asks = [], denom = "";
-
-    if (dataSource === "kraken") {
-      const pair = KRAKEN_EUR_MAP[currentModalCoinId];
-      const res = await fetch(`${KRAKEN_BASE}/Depth?pair=${pair}&count=20`);
-      const data = await res.json();
-      const key = Object.keys(data.result || {})[0];
-      if (!key) throw new Error("Δεν βρέθηκαν δεδομένα.");
-      bids = data.result[key].bids.map(b => [parseFloat(b[0]), parseFloat(b[1])]);
-      asks = data.result[key].asks.map(a => [parseFloat(a[0]), parseFloat(a[1])]);
-      denom = "€";
-    } else if (dataSource === "binance") {
-      const symbol = BINANCE_SYMBOL_MAP[currentModalCoinId];
-      const res = await fetch(`${BINANCE_BASE}/depth?symbol=${symbol}&limit=20`);
-      const data = await res.json();
-      bids = (data.bids || []).map(b => [parseFloat(b[0]), parseFloat(b[1])]);
-      asks = (data.asks || []).map(a => [parseFloat(a[0]), parseFloat(a[1])]);
-      denom = "$";
-    } else {
-      statusEl4.textContent = "Δεν υπάρχει διαθέσιμο order book για αυτό το νόμισμα/πηγή.";
+    let bk;
+    try { bk = await fetchBook(coinId); }
+    catch (e) {
+      statusEl4.textContent = e.message || "Δεν υπάρχει διαθέσιμο order book για αυτό το νόμισμα/πηγή.";
       if (orderBookChartInstance) { orderBookChartInstance.destroy(); orderBookChartInstance = null; }
+      metricsEl.innerHTML = ""; summaryEl.innerHTML = "";
       return;
     }
+    const { bids, asks, denom, src } = bk;
+    const m = bookMetrics(bids, asks);
+    if (m) {
+      const h = obHist[coinId] || (obHist[coinId] = []);
+      h.push({ t: Date.now(), v: m.bands["1"].imb }); if (h.length > 240) h.shift();
+      metricsEl.innerHTML = obMetricsHtml(m, denom, coinId);
+    }
+    renderOrderBookChart(bids.slice(0, 25), asks.slice(0, 25), denom);
 
-    renderOrderBookChart(bids, asks, denom);
-
-    const bestBid = bids[0]?.[0];
-    const bestAsk = asks[0]?.[0];
+    const bestBid = bids[0]?.[0], bestAsk = asks[0]?.[0];
     const spreadPct = bestBid && bestAsk ? (((bestAsk - bestBid) / bestBid) * 100).toFixed(3) : "—";
     const totalBidVol = bids.reduce((s, b) => s + b[1], 0);
     const totalAskVol = asks.reduce((s, a) => s + a[1], 0);
-
     summaryEl.innerHTML = `
-      <div>Καλύτερη προσφορά (bid): <b style="color:var(--green)">${denom}${formatNumber(bestBid, currentModalCoinId)}</b></div>
-      <div>Καλύτερη ζήτηση (ask): <b style="color:var(--red)">${denom}${formatNumber(bestAsk, currentModalCoinId)}</b></div>
+      <div>Καλύτερη προσφορά (bid): <b style="color:var(--green)">${denom}${formatNumber(bestBid, coinId)}</b></div>
+      <div>Καλύτερη ζήτηση (ask): <b style="color:var(--red)">${denom}${formatNumber(bestAsk, coinId)}</b></div>
       <div>Spread: <b>${spreadPct}%</b></div>
-      <div>Όγκος bids: <b style="color:var(--green)">${formatCompact(totalBidVol)}</b></div>
-      <div>Όγκος asks: <b style="color:var(--red)">${formatCompact(totalAskVol)}</b></div>
+      <div>Όγκος bids (${bids.length} επίπεδα): <b style="color:var(--green)">${formatCompact(totalBidVol)}</b></div>
+      <div>Όγκος asks (${asks.length} επίπεδα): <b style="color:var(--red)">${formatCompact(totalAskVol)}</b></div>
     `;
-    statusEl4.textContent = `Πηγή: ${dataSource === "kraken" ? "Kraken" : "Binance"} · Ενημερώθηκε ${new Date().toLocaleTimeString("el-GR")}`;
-
+    statusEl4.textContent = `Πηγή: ${src} · Ενημερώθηκε ${new Date().toLocaleTimeString("el-GR")}${document.getElementById("obLive").checked ? " · ζωντανά" : ""} · το γράφημα δείχνει τα 25 κοντινότερα επίπεδα`;
   } catch (err) {
     console.error("Order book error:", err);
     statusEl4.textContent = `Σφάλμα: ${err.message}`;
-  }
+  } finally { obBusy = false; }
 }
 
 function renderOrderBookChart(bids, asks, denom) {
@@ -6609,7 +6699,7 @@ async function loadModalChart() {
     let revxOk = false;
     if (priceSource === "revolut") {
       try { candles = await revxCandles(currentModalCoinId, currentInterval, currentLimit); revxOk = true; modalHint.textContent = "Δεδομένα Revolut X."; }
-      catch (e) { modalHint.textContent = "Revolut X μη διαθέσιμο για αυτό το νόμισμα/διάστημα — χρησιμοποιείται η αυτόματη πηγή."; }
+      catch (e) { modalHint.textContent = "Revolut X μη διαθέσιμο (" + (e.message || "σφάλμα") + ") — χρησιμοποιείται η αυτόματη πηγή."; }
     }
 
     if (revxOk) {
@@ -7525,7 +7615,7 @@ loadData();
     if (!rules.length) return;
     running = true;
     try {
-      const prices = {};
+      const prices = {}, books = {};
       for (const id of new Set(rules.filter(r => r.type === "price").map(r => r.coin))) prices[id] = await getPrice(id);
       for (const r of rules) {
         const st = state[r.id] || (state[r.id] = {});
@@ -7554,6 +7644,16 @@ loadData();
               st.armed = false;
               fire(r, `${sym} ${r.type === "drop" ? "πτώση" : "άνοδος"} ${ch.toFixed(1)}% σε 24ω`, `${name}: τιμή ${cur(currency)}${num(last)}.`, r.type === "drop" ? "sell" : "buy");
             } else if (!hitNow && st.armed === false && Math.abs(ch) < r.value * 0.6) st.armed = true;
+          } else if (r.type === "book") {
+            const bk = books[r.coin] || (books[r.coin] = await fetchBook(r.coin));
+            const m = bookMetrics(bk.bids, bk.asks);
+            if (!m) continue;
+            const res = bookCheck(r, m);
+            st.cnt = res.now ? (st.cnt || 0) + 1 : 0;           // πρέπει να κρατά σε 2 συνεχόμενους ελέγχους
+            if (st.cnt >= 2 && st.armed !== false) {
+              st.armed = false;
+              fire(r, `${sym}: ${res.title}`, `${name} — ${res.text}. Ενδεικτικό σήμα βιβλίου εντολών, όχι επενδυτική συμβουλή.`, res.side);
+            } else if (res.off) st.armed = true;
           } else if (r.type === "tech") {
             const cs = await getCandles(r.coin, r.tf);
             const res = techCheck(r.kind, cs, r.tf);
@@ -7574,7 +7674,12 @@ loadData();
     if (r.type === "price") return `${n}: τιμή ${r.dir === "below" ? "≤" : "≥"} ${cur(r.cur)}${num(r.value)}`;
     if (r.type === "drop") return `${n}: πτώση ≥ ${r.value}% σε 24ω`;
     if (r.type === "rise") return `${n}: άνοδος ≥ ${r.value}% σε 24ω`;
+    if (r.type === "book") return `${n}: ${bookLabel(r)}`;
     return `${n} (${r.tf}): ${TECH[r.kind].label}`;
+  }
+  function bookLabel(r) {
+    return r.kind === "imb_buy" ? `βιβλίο: αγορές ≥ ${r.value}% (±1%)` : r.kind === "imb_sell" ? `βιβλίο: πωλήσεις ≥ ${r.value}% (±1%)`
+      : r.kind === "wall_buy" ? `τοίχος αγορών ≥ ${r.value}× τυπικό` : `τοίχος πωλήσεων ≥ ${r.value}× τυπικό`;
   }
   /* ---------- GitHub: αποθήκευση / φόρτωση κανόνων ---------- */
   const GHKEY = "crypto_tracker_gh_v1";
@@ -7664,7 +7769,7 @@ loadData();
   function ghAutoPush() { if (!ghSkipAuto && gh.auto && gh.repo && gh.token) { clearTimeout(ghTimer); ghTimer = setTimeout(() => ghPush(true), 2500); } }
 
   let selCoin = null, grSelId = null, ghOpen = false, setOpen = false, winCoin = null;
-  const grpSummary = (g) => !g ? "" : g.rules.map(r => r.type === "tech" ? `${TECH[r.kind].label.split(" (")[0]} ${r.tf}` : `${r.type === "drop" ? "πτώση" : "άνοδος"} ≥${r.value}%`).join(" · ");
+  const grpSummary = (g) => !g ? "" : g.rules.map(r => r.type === "tech" ? `${TECH[r.kind].label.split(" (")[0]} ${r.tf}` : r.type === "book" ? bookLabel(r) : `${r.type === "drop" ? "πτώση" : "άνοδος"} ≥${r.value}%`).join(" · ");
   function grpApply(g, replace) {
     if (!g || !selCoin) return;
     if (replace) cfg.rules = cfg.rules.filter(r => !(r.coin === selCoin && r.type !== "price"));
@@ -7672,7 +7777,7 @@ loadData();
       if (t.type === "tech") {
         const r = cfg.rules.find(x => x.coin === selCoin && x.type === "tech" && x.kind === t.kind);
         if (r) { r.on = true; r.tf = t.tf; state[r.id] = {}; } else cfg.rules.push({ id: "r" + cfg.nextId++, on: true, type: "tech", coin: selCoin, kind: t.kind, tf: t.tf });
-      } else if (!cfg.rules.some(x => x.coin === selCoin && x.type === t.type && x.value === t.value)) cfg.rules.push({ id: "r" + cfg.nextId++, on: true, type: t.type, coin: selCoin, value: t.value });
+      } else if (!cfg.rules.some(x => x.coin === selCoin && x.type === t.type && x.value === t.value && x.kind === t.kind)) cfg.rules.push({ id: "r" + cfg.nextId++, on: true, type: t.type, coin: selCoin, value: t.value, ...(t.kind ? { kind: t.kind } : {}) });
     });
     save(); badge(); render(); evaluate();
   }
@@ -7715,14 +7820,17 @@ loadData();
         <h3 style="margin-top:0.9rem;">Τιμή και κίνηση — ${esc(coinName(selCoin))}</h3>
         ${custom}
         <div class="al-add"><select id="alType"><option value="price_below">Τιμή κάτω από…</option><option value="price_above">Τιμή πάνω από…</option>
-            <option value="drop">Πτώση 24ω ≥ …%</option><option value="rise">Άνοδος 24ω ≥ …%</option></select>
+            <option value="drop">Πτώση 24ω ≥ …%</option><option value="rise">Άνοδος 24ω ≥ …%</option>
+            <option value="book_imb_buy">Βιβλίο: πίεση αγοράς (αγορές ≥ …%)</option><option value="book_imb_sell">Βιβλίο: πίεση πώλησης (πωλήσεις ≥ …%)</option>
+            <option value="book_wall_buy">Βιβλίο: τοίχος αγορών (≥ …× τυπικό)</option><option value="book_wall_sell">Βιβλίο: τοίχος πωλήσεων (≥ …× τυπικό)</option></select>
           <div class="al-valrow"><input type="number" id="alValue" step="any" placeholder="τιμή"><span id="alUnit" class="al-note"></span></div>
           <button class="primary" id="alAdd">+ Προσθήκη</button></div>
+        <div class="al-note">Κανόνες «Βιβλίου»: ειδοποιούν όταν η εικόνα του βιβλίου εντολών κρατά σε 2 συνεχόμενους ελέγχους. Πίεση = % όγκου αγορών (ή πωλήσεων) στο ±1% γύρω από την τιμή (π.χ. 65). Τοίχος = μεμονωμένη εντολή τόσες φορές πάνω από το τυπικό επίπεδο (π.χ. 8).</div>
         <h3 style="margin-top:0.9rem;">Τεχνικά σήματα — ${esc(coinName(selCoin))}</h3>
         <div class="al-row"><button id="alTechAll" style="font-size:0.78rem; padding:0.2rem 0.5rem;">Επιλογή όλων</button><button id="alTechNone" style="font-size:0.78rem; padding:0.2rem 0.5rem;">Καμία</button></div>
         ${tech}`;
     }
-    const shortTxt = (r) => r.type === "tech" ? `${TECH[r.kind].label.split(" (")[0].replace("Κλείσιμο ", "")} ${r.tf}` : r.type === "price" ? `τιμή ${r.dir === "below" ? "≤" : "≥"} ${cur(r.cur)}${num(r.value)}` : `${r.type === "drop" ? "πτώση" : "άνοδος"} ≥${r.value}%`;
+    const shortTxt = (r) => r.type === "book" ? bookLabel(r) : r.type === "tech" ? `${TECH[r.kind].label.split(" (")[0].replace("Κλείσιμο ", "")} ${r.tf}` : r.type === "price" ? `τιμή ${r.dir === "below" ? "≤" : "≥"} ${cur(r.cur)}${num(r.value)}` : `${r.type === "drop" ? "πτώση" : "άνοδος"} ≥${r.value}%`;
     const activeCoins = (winCoin ? [winCoin] : ids).filter(id => rulesOf(id).some(r => r.on));
     const activeHtml = activeCoins.length ? activeCoins.map(id => `<div class="al-row" style="align-items:flex-start;">
         <button class="al-chip ${id === selCoin ? "sel" : ""}" data-coin="${id}" title="Άνοιγμα κανόνων ${esc(coinName(id))}">${esc(coinSym(id))}</button>
@@ -7767,6 +7875,11 @@ loadData();
         </div>
         <div class="al-note">Το token αποθηκεύεται μόνο σε αυτόν τον browser και στέλνεται μόνο στο api.github.com. Φτιάξ' το από GitHub → Settings → Developer settings → Fine-grained tokens, με πρόσβαση μόνο σε αυτό το repo και δικαίωμα «Contents: Read and write».</div>
       </details>
+      <div class="al-sec"><h3>Πηγή τιμών Revolut X</h3>
+        <div class="al-note">Το Revolut X δεν επιτρέπει κλήσεις απευθείας από τη σελίδα, γι' αυτό περνούν από το Cloudflare Worker σου (χρειάζεται το νέο worker.js).</div>
+        <div class="al-row"><label class="al-note">Διεύθυνση Worker:</label>
+          <input type="text" id="alWorkerUrl" value="${esc(workerUrl)}" placeholder="https://….workers.dev"></div>
+      </div>
     `;
     const noteHtml = `
       <div class="al-note">⚠ Οι ειδοποιήσεις ελέγχονται κάθε ~1 λεπτό <b>όσο η σελίδα είναι ανοιχτή</b> (και σε ανοιχτή καρτέλα στο παρασκήνιο στον υπολογιστή). Αν κλείσεις τη σελίδα ή το κινητό την παγώσει, δεν θα έρθει τίποτα. Δεν αποτελούν επενδυτική συμβουλή.</div>`;
@@ -7807,7 +7920,7 @@ ${syncHtml}
       }
       $("grSave").addEventListener("click", () => {
         const name = $("grName").value.trim();
-        const rs = rulesOf(selCoin).filter(r => r.type !== "price" && r.on).map(r => r.type === "tech" ? { type: "tech", kind: r.kind, tf: r.tf } : { type: r.type, value: r.value });
+        const rs = rulesOf(selCoin).filter(r => r.type !== "price" && r.on).map(r => r.type === "tech" ? { type: "tech", kind: r.kind, tf: r.tf } : r.type === "book" ? { type: "book", kind: r.kind, value: r.value } : { type: r.type, value: r.value });
         if (!name) { $("grName").focus(); return; }
         if (!rs.length) { $("grName").value = ""; $("grName").placeholder = "Ενεργοποίησε πρώτα κάποιους κανόνες για αυτό το νόμισμα"; return; }
         const ex = cfg.groups.find(g => g.name.toLowerCase() === name.toLowerCase());
@@ -7834,14 +7947,17 @@ ${syncHtml}
       const typeSel = $("alType");
       const upd = () => {
         const t = typeSel.value;
-        $("alUnit").textContent = t.startsWith("price") ? cur(currency) : "%";
-        if (t.startsWith("price")) { const m = latestMarketData[selCoin]; $("alValue").placeholder = m ? "τρέχουσα: " + num(m.current_price) : "τιμή"; } else $("alValue").placeholder = "π.χ. 5";
+        $("alUnit").textContent = t.startsWith("price") ? cur(currency) : t.startsWith("book_wall") ? "×" : "%";
+        if (t.startsWith("price")) { const m = latestMarketData[selCoin]; $("alValue").placeholder = m ? "τρέχουσα: " + num(m.current_price) : "τιμή"; }
+        else if (t.startsWith("book_wall")) $("alValue").placeholder = "π.χ. 8";
+        else if (t.startsWith("book_imb")) $("alValue").placeholder = "π.χ. 65";
+        else $("alValue").placeholder = "π.χ. 5";
       };
       typeSel.addEventListener("change", upd); upd();
       $("alAdd").addEventListener("click", () => {
         const t = typeSel.value, v = parseFloat($("alValue").value);
-        if (!isFinite(v) || v <= 0) { $("alValue").focus(); return; }
-        const rule = t.startsWith("price") ? { type: "price", coin: selCoin, dir: t === "price_below" ? "below" : "above", value: v, cur: currency } : { type: t, coin: selCoin, value: v };
+        if (!isFinite(v) || v <= 0 || (t.startsWith("book_imb") && (v <= 50 || v >= 100)) || (t.startsWith("book_wall") && v < 2)) { $("alValue").focus(); return; }
+        const rule = t.startsWith("book_") ? { type: "book", kind: t.slice(5), coin: selCoin, value: v } : t.startsWith("price") ? { type: "price", coin: selCoin, dir: t === "price_below" ? "below" : "above", value: v, cur: currency } : { type: t, coin: selCoin, value: v };
         cfg.rules.push({ id: "r" + cfg.nextId++, on: true, ...rule }); save(); badge(); render(); evaluate();
       });
       body.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => { cfg.rules = cfg.rules.filter(r => r.id !== b.dataset.del); delete state[b.dataset.del]; save(); badge(); saveState(); render(); }));
@@ -7897,6 +8013,11 @@ ${syncHtml}
       if (!tgChatOk()) { tgSt(tgBadMsg, false); return; }
       try { const j = await (await tgSend("🔔 Crypto Tracker: δοκιμαστικό μήνυμα ✔")).json(); tgSt(j.ok ? "✔ Στάλθηκε. Έλεγξε το Telegram." : "✖ " + (j.description || "Αποτυχία"), !!j.ok); }
       catch (e) { tgSt("✖ Αποτυχία σύνδεσης με το Telegram.", false); }
+    });
+    $("alWorkerUrl").addEventListener("change", (e) => {
+      workerUrl = e.target.value.trim().replace(/\/+$/, "");
+      try { localStorage.setItem(WORKERURL_KEY, workerUrl); } catch (er) {}
+      revxTkCache = { key: "", at: 0, v: {} }; revxBlockedUntil = 0;
     });
     $("ntfyOn").addEventListener("change", (e) => { cfg.ntfyOn = e.target.checked; save(); render(); });
     $("tgOn").addEventListener("change", (e) => { cfg.tgOn = e.target.checked; save(); render(); });

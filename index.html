@@ -968,13 +968,13 @@ function bookCheck(r, m) {
   if (r.kind === "imb_buy" || r.kind === "imb_sell") {
     const buy = r.kind === "imb_buy", pct = (buy ? b1.imb : 1 - b1.imb) * 100;
     return { now: pct >= r.value, off: pct < r.value - 5, side: buy ? "buy" : "sell",
-      title: buy ? "πίεση αγοράς στο βιβλίο εντολών" : "πίεση πώλησης στο βιβλίο εντολών",
-      text: `${Math.round(b1.imb * 100)}% αγορές / ${Math.round((1 - b1.imb) * 100)}% πωλήσεις στο ±${Number(b1.eff.toFixed(2))}% γύρω από την τιμή` };
+      title: buy ? "Αύξηση αγορών" : "Αύξηση πωλήσεων",
+      text: `${buy ? "οι αγοραστές υπερτερούν" : "οι πωλητές υπερτερούν"} (${Math.round(b1.imb * 100)}% αγορές / ${Math.round((1 - b1.imb) * 100)}% πωλήσεις κοντά στην τιμή) — ${buy ? "πιθανή άνοδος" : "πιθανή πτώση"}` };
   }
   const buy = r.kind === "wall_buy", w = buy ? m.wallBid : m.wallAsk;
   return { now: !!w && w.mult >= r.value, off: !w || w.mult < r.value * 0.6, side: buy ? "buy" : "sell",
-    title: buy ? "τοίχος αγορών στο βιβλίο (πιθανή στήριξη)" : "τοίχος πωλήσεων στο βιβλίο (πιθανή αντίσταση)",
-    text: w ? `εντολή ×${Math.round(w.mult)} του τυπικού επιπέδου στα ${bookFmtP(w.price)} (${w.dist > 0 ? "+" : ""}${w.dist.toFixed(2)}% από την τιμή)` : "" };
+    title: buy ? "Υπάρχει στήριξη" : "Υπάρχει αντίσταση",
+    text: w ? `μεγάλη εντολή ${buy ? "αγοράς" : "πώλησης"} στα ${bookFmtP(w.price)} (${w.dist > 0 ? "+" : ""}${w.dist.toFixed(2)}% από την τιμή, ×${Math.round(w.mult)} το τυπικό) — η τιμή μπορεί να ${buy ? "βρει στήριξη" : "συναντήσει αντίσταση"} εκεί` : "" };
 }
 
 async function fetchBook(coinId) {

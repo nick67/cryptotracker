@@ -3,7 +3,7 @@
   "ntfy": "",
   "ntfyOn": false,
   "tgOn": true,
-  "exported": "2026-12-08T19:34:54.572Z",
+  "exported": "2026-12-08T22:55:49.479Z",
   "rules": [
     {
       "id": "r172",
@@ -171,6 +171,58 @@
       "cur": "eur",
       "name": "Solana",
       "sym": "SOL",
+      "kraken": "SOLEUR",
+      "binance": "SOLUSDT"
+    },
+    {
+      "id": "r239",
+      "on": true,
+      "type": "book",
+      "kind": "imb_buy",
+      "coin": "solana",
+      "value": 60,
+      "name": "Solana",
+      "sym": "SOL",
+      "cur": "eur",
+      "kraken": "SOLEUR",
+      "binance": "SOLUSDT"
+    },
+    {
+      "id": "r240",
+      "on": true,
+      "type": "book",
+      "kind": "imb_sell",
+      "coin": "solana",
+      "value": 60,
+      "name": "Solana",
+      "sym": "SOL",
+      "cur": "eur",
+      "kraken": "SOLEUR",
+      "binance": "SOLUSDT"
+    },
+    {
+      "id": "r241",
+      "on": true,
+      "type": "book",
+      "kind": "wall_buy",
+      "coin": "solana",
+      "value": 8,
+      "name": "Solana",
+      "sym": "SOL",
+      "cur": "eur",
+      "kraken": "SOLEUR",
+      "binance": "SOLUSDT"
+    },
+    {
+      "id": "r242",
+      "on": true,
+      "type": "book",
+      "kind": "wall_sell",
+      "coin": "solana",
+      "value": 8,
+      "name": "Solana",
+      "sym": "SOL",
+      "cur": "eur",
       "kraken": "SOLEUR",
       "binance": "SOLUSDT"
     }

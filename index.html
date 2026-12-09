@@ -958,9 +958,10 @@ function sgRsi(c, p = 14) {
   for (let i = p + 1; i < c.length; i++) { const d = c[i] - c[i - 1]; g = (g * (p - 1) + Math.max(d, 0)) / p; l = (l * (p - 1) + Math.max(-d, 0)) / p; }
   return l === 0 ? 100 : 100 - 100 / (1 + g / l);
 }
-function suggestCompute(cs, lv, m, groups, userLv) {
+function suggestCompute(cs, lv, m, groups, userLv, live) {
+  // δείκτες από κλειστά κεριά· «τιμή τώρα» και επίπεδα με βάση τη ζωντανή τιμή (όχι το κλείσιμο του τελευταίου κεριού)
   const n = cs.length; if (n < 60) return null;
-  const closes = cs.map(c => c[4]), price = closes[n - 1];
+  const closes = cs.map(c => c[4]), price = isFinite(live) && live > 0 ? live : m && m.mid > 0 ? m.mid : closes[n - 1];
   let atr = 0; for (let i = n - 14; i < n; i++) atr += cs[i][2] - cs[i][3]; atr /= 14;
   if (!(atr > 0)) return null;
   const cl = (x) => Math.max(-1, Math.min(1, x)), fs = [];
@@ -7671,9 +7672,9 @@ loadData();
     return m ? m.current_price : null;
   }
   const candleCache = {};
-  async function getCandles(coinId, tf) {
+  async function getCandles(coinId, tf, fresh) {
     const k = coinId + "|" + tf + "|" + currency, c = candleCache[k];
-    if (c && Date.now() - c.at < 55000) return c.v;
+    if (!fresh && c && Date.now() - c.at < 55000) return c.v;
     const v = await fetchCandlesForCoin(coinId, tf, 120);
     candleCache[k] = { at: Date.now(), v };
     return v;
@@ -7751,14 +7752,15 @@ loadData();
     return null;
   }
 
-  async function suggestFor(coin, tf) {
-    const cs = (await getCandles(coin, tf)).slice(0, -1);
+  async function suggestFor(coin, tf, fresh) {
+    const cs = (await getCandles(coin, tf, fresh)).slice(0, -1);
     const rs = cfg.rules.filter(x => x.coin === coin), groups = sgGroups(rs);
     let m = null;
     if (groups.includes("book")) { try { const bk = await fetchBook(coin); m = bookMetrics(bk.bids, bk.asks); } catch (e) {} }
     let lv = null; try { lv = cs.length >= 60 ? pivotLevels(cs, tf) : null; } catch (e) {}
     const userLv = rs.filter(x => x.type === "price" && x.on && (x.cur || currency) === currency).map(x => x.value);
-    return suggestCompute(cs, lv, m, groups, userLv);
+    let live = NaN; try { live = await getPrice(coin); } catch (e) {}
+    return suggestCompute(cs, lv, m, groups, userLv, live);
   }
   let running = false;
   async function evaluate() {
@@ -8134,7 +8136,7 @@ ${syncHtml}
       $("sgNow").addEventListener("click", async () => {
         const out = $("sgOut"); out.textContent = "Υπολογισμός…";
         try {
-          const res = await suggestFor(selCoin, $("sgTf").value);
+          const res = await suggestFor(selCoin, $("sgTf").value, true);
           if (!res) { out.textContent = "Δεν υπάρχουν αρκετά δεδομένα."; return; }
           const thr = sgThrVal(), side = suggestSide(res, thr) || (res.score >= 0 ? "buy" : "sell"), c = cur(currency);
           out.innerHTML = suggestGaugeHtml(res.score, thr) + `<div>${suggestSide(res, thr) ? "Ξεπερνά το όριο — θα σταλεί ειδοποίηση αν επιμείνει." : "Δεν φτάνει το όριο ±" + thr + " — δεν θα σταλεί ειδοποίηση."}</div>` + esc(suggestBody(res, side, v => c + num(v)).split("\n").slice(1).join("\n"));

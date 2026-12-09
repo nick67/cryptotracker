@@ -401,6 +401,9 @@
   .al-note { color: var(--text-dim); font-size: 0.76rem; }
   #alertToasts { position: fixed; top: 10px; right: 10px; z-index: 900; display: flex; flex-direction: column; gap: 0.4rem; max-width: min(380px, 92vw); }
   .al-toast { background: var(--panel); border: 1px solid #fbbf24; border-left-width: 5px; border-radius: 8px; padding: 0.55rem 0.75rem; box-shadow: 0 6px 24px rgba(0,0,0,0.5); font-size: 0.85rem; cursor: pointer; }
+  #lastMsgs { position: fixed; top: 4.2rem; right: 1rem; width: min(26rem, calc(100vw - 2rem)); max-height: 70vh; overflow-y: auto; z-index: 3000; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 34px rgba(0,0,0,0.55); padding: 0.6rem 0.75rem; font-size: 0.83rem; }
+  #lastMsgs .lm { border-left: 4px solid #fbbf24; padding: 0.35rem 0.5rem; margin: 0.35rem 0; background: rgba(255,255,255,0.03); border-radius: 6px; white-space: pre-line; }
+  #lastMsgs .lm.buy { border-left-color: #3ddc97; } #lastMsgs .lm.sell { border-left-color: #ff5c6c; } #lastMsgs .lm.info { border-left-color: #38bdf8; }
   .al-toast.buy { border-color: #3ddc97; } .al-toast.sell { border-color: #ff5c6c; }
   .al-toast b { display: block; margin-bottom: 0.1rem; }
 </style>
@@ -424,6 +427,7 @@
     </label>
     <span id="syncStatusIndicator" style="font-size:0.78rem; color:var(--text-dim);"></span>
     <button id="alertsBtn" title="Ειδοποιήσεις τιμών και σημάτων">🔔 Ειδοποιήσεις<span id="alertsCount"></span><span id="alertsBadge"></span></button>
+    <button id="lastMsgsBtn" title="Τα τελευταία 10 μηνύματα ειδοποιήσεων (μένουν αποθηκευμένα)">🕘 Μηνύματα</button>
     <button id="cloudSyncBtn">☁ Cloud Sync</button>
   </div>
 </div>
@@ -7759,6 +7763,21 @@ loadData();
       });
     } catch (e) {}
   }
+  function showLastMsgs() {
+    let box = $("lastMsgs");
+    if (box) { box.remove(); return; }
+    box = document.createElement("div"); box.id = "lastMsgs";
+    const items = hist.slice(0, 10);
+    box.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;"><b>🕘 Τελευταία ${items.length} μηνύματα</b>
+      <span><button id="lmClear" style="font-size:0.75rem; padding:0.15rem 0.45rem;">Καθαρισμός</button> <button id="lmClose" style="font-size:0.75rem; padding:0.15rem 0.45rem;">✕</button></span></div>
+      ${items.map(h => `<div class="lm ${h.side || ""}"><span class="al-note">${new Date(h.t).toLocaleString("el-GR")}</span><br><b>${esc(h.title)}</b><br>${esc(h.body)}</div>`).join("") || '<div class="al-note" style="margin-top:0.4rem;">Δεν υπάρχουν μηνύματα ακόμη.</div>'}
+      <div class="al-note" style="margin-top:0.3rem;">Μηνύματα που έδειξε η εφαρμογή σε αυτή τη συσκευή. Όσα έστειλε το Worker με κλειστή την εφαρμογή βρίσκονται στο Telegram/ntfy.</div>`;
+    document.body.appendChild(box);
+    $("lmClose").onclick = () => box.remove();
+    $("lmClear").onclick = () => { hist.length = 0; saveState(); box.remove(); if ($("alertsModal").classList.contains("open")) render(); };
+  }
+  $("lastMsgsBtn").addEventListener("click", (e) => { e.stopPropagation(); showLastMsgs(); });
+  document.addEventListener("click", (e) => { const b = $("lastMsgs"); if (b && !b.contains(e.target)) b.remove(); });
   function toast(title, body, side) {
     let box = $("alertToasts");
     if (!box) { box = document.createElement("div"); box.id = "alertToasts"; document.body.appendChild(box); }

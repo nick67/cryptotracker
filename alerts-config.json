@@ -1,10 +1,17 @@
 {
   "priceSource": "revolut",
-  "only": "all",
+  "send": [
+    "price",
+    "move",
+    "tech",
+    "book",
+    "deriv",
+    "suggest"
+  ],
   "ntfy": "",
   "ntfyOn": false,
   "tgOn": true,
-  "exported": "2026-12-09T16:35:42.455Z",
+  "exported": "2026-12-09T17:02:49.234Z",
   "rules": [
     {
       "id": "r239",
@@ -169,9 +176,9 @@
       "coin": "solana",
       "kind": "rsi_os",
       "tf": "1d",
+      "cur": "eur",
       "name": "Solana",
       "sym": "SOL",
-      "cur": "eur",
       "kraken": "SOLEUR",
       "binance": "SOLUSDT"
     },
@@ -182,9 +189,9 @@
       "coin": "solana",
       "kind": "macd_up",
       "tf": "1d",
+      "cur": "eur",
       "name": "Solana",
       "sym": "SOL",
-      "cur": "eur",
       "kraken": "SOLEUR",
       "binance": "SOLUSDT"
     },
@@ -194,10 +201,10 @@
       "type": "tech",
       "coin": "solana",
       "kind": "div_bull",
-      "tf": "1h",
+      "tf": "1d",
+      "cur": "eur",
       "name": "Solana",
       "sym": "SOL",
-      "cur": "eur",
       "kraken": "SOLEUR",
       "binance": "SOLUSDT"
     },
@@ -208,9 +215,9 @@
       "coin": "solana",
       "kind": "div_bear",
       "tf": "1h",
+      "cur": "eur",
       "name": "Solana",
       "sym": "SOL",
-      "cur": "eur",
       "kraken": "SOLEUR",
       "binance": "SOLUSDT"
     },
@@ -220,10 +227,10 @@
       "type": "tech",
       "coin": "solana",
       "kind": "sqz_up",
-      "tf": "1h",
+      "tf": "1d",
+      "cur": "eur",
       "name": "Solana",
       "sym": "SOL",
-      "cur": "eur",
       "kraken": "SOLEUR",
       "binance": "SOLUSDT"
     },
@@ -234,9 +241,9 @@
       "coin": "solana",
       "kind": "sqz_dn",
       "tf": "1h",
+      "cur": "eur",
       "name": "Solana",
       "sym": "SOL",
-      "cur": "eur",
       "kraken": "SOLEUR",
       "binance": "SOLUSDT"
     },
@@ -246,10 +253,10 @@
       "type": "tech",
       "coin": "solana",
       "kind": "sqz",
-      "tf": "1h",
+      "tf": "1d",
+      "cur": "eur",
       "name": "Solana",
       "sym": "SOL",
-      "cur": "eur",
       "kraken": "SOLEUR",
       "binance": "SOLUSDT"
     }

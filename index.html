@@ -488,6 +488,14 @@
       <label style="font-size:0.8rem; color:var(--text-dim); cursor:pointer;" title="Ανανέωση του βιβλίου κάθε 5 δευτερόλεπτα όσο το παράθυρο είναι ανοιχτό"><input type="checkbox" id="obLive" checked> Ζωντανά (5 δευτ.)</label>
       <button id="orderBookRefreshBtn" style="margin-left:auto; border-color:#22c55e; color:#22c55e; font-size:0.8rem; padding:0.25rem 0.6rem;">↻ Ανανέωση</button>
     </div>
+    <details style="margin-bottom:0.5rem; font-size:0.82rem; color:var(--text-dim);"><summary style="cursor:pointer; color:#38bdf8;">ⓘ Τι δείχνουν αυτά;</summary>
+      <div style="margin-top:0.3rem; line-height:1.45;">
+      <b>Βιβλίο εντολών</b>: οι εντολές που περιμένουν να εκτελεστούν — αγορές (πράσινο) κάτω από την τιμή, πωλήσεις (κόκκινο) πάνω από αυτή.<br>
+      <b>Ανισορροπία ±0,5 / ±1 / ±2%</b>: πόσος όγκος αγορών και πωλήσεων υπάρχει σε αυτή την απόσταση από την τιμή. Πάνω από ~65% αγορές = πίεση αγοράς (πιθανή άνοδος)· πάνω από ~65% πωλήσεις = πίεση πώλησης. 50% = ισορροπία.<br>
+      <b>Τοίχος</b>: μία μεμονωμένη εντολή πολύ μεγαλύτερη από το τυπικό μέγεθος (π.χ. ×8). Τοίχος αγορών = πιθανή στήριξη, τοίχος πωλήσεων = πιθανή αντίσταση.<br>
+      <b>Τάση ανισορροπίας</b>: πώς άλλαξε το ποσοστό αγορών όσο είναι ανοιχτό το παράθυρο· η διακεκομμένη γραμμή είναι το 50%.<br>
+      <b>Spread</b>: η διαφορά καλύτερης πώλησης και καλύτερης αγοράς· μικρό spread = ρευστή αγορά.<br>
+      Προσοχή: μεγάλες εντολές μπορεί να είναι ψεύτικες (spoofing) και να αποσυρθούν — αξία έχει η εικόνα που επιμένει. Ενδεικτικά, όχι επενδυτική συμβουλή.</div></details>
     <div id="obMetrics" style="margin-bottom:0.6rem; font-size:0.85rem;"></div>
     <div style="position:relative; height:400px;">
       <canvas id="orderBookChart"></canvas>
@@ -7677,6 +7685,23 @@ loadData();
     div_bull: { label: "Θετική απόκλιση RSI (πιθανή αναστροφή προς τα πάνω)", side: "buy" },
     div_bear: { label: "Αρνητική απόκλιση RSI (πιθανή αναστροφή προς τα κάτω)", side: "sell" }
   };
+  const HELP = {
+    price_below: "Ειδοποίηση όταν η τιμή πέσει κάτω από το ποσό που γράφεις. Ξαναοπλίζεται όταν η τιμή επιστρέψει πάνω από αυτό.",
+    price_above: "Ειδοποίηση όταν η τιμή ανέβει πάνω από το ποσό που γράφεις. Ξαναοπλίζεται όταν η τιμή επιστρέψει κάτω από αυτό.",
+    drop: "Ειδοποίηση όταν η μεταβολή του τελευταίου 24ώρου είναι πτώση τουλάχιστον τόσο % (π.χ. 5).",
+    rise: "Ειδοποίηση όταν η μεταβολή του τελευταίου 24ώρου είναι άνοδος τουλάχιστον τόσο % (π.χ. 5).",
+    book_imb_buy: "Βιβλίο εντολών = οι εντολές που περιμένουν να εκτελεστούν. Μετράμε τον όγκο αγορών και πωλήσεων μέσα στο ±1% γύρω από την τιμή. Αγορές % = αγορές / (αγορές + πωλήσεις). 50% = ισορροπία. Με όριο 65 ειδοποιεί όταν οι αγορές είναι ≥ 65% («Αύξηση αγορών» — πιθανή άνοδος). Πρέπει να ισχύει σε 2 συνεχόμενους ελέγχους, γιατί οι εντολές αποσύρονται εύκολα.",
+    book_imb_sell: "Όπως η πίεση αγοράς, ανάποδα: ειδοποιεί όταν οι πωλήσεις στο ±1% γύρω από την τιμή είναι ≥ του ορίου (π.χ. 65) — «Αύξηση πωλήσεων», πιθανή πτώση. Επιβεβαίωση σε 2 συνεχόμενους ελέγχους.",
+    book_wall_buy: "Τοίχος = μία μεμονωμένη μεγάλη εντολή. Με όριο 8 ειδοποιεί όταν μια εντολή αγοράς στο ±2% είναι 8 φορές μεγαλύτερη από το τυπικό (διάμεσο) μέγεθος — «Υπάρχει στήριξη» στην τιμή της. Προσοχή: μπορεί να είναι ψεύτικη (spoofing) και να αποσυρθεί.",
+    book_wall_sell: "Όπως ο τοίχος αγορών, για εντολή πώλησης πάνω από την τιμή — «Υπάρχει αντίσταση». Μπορεί να είναι ψεύτικη και να αποσυρθεί.",
+    deriv_fund_hi: "Futures με μόχλευση: κάθε 8 ώρες όσοι έχουν ποντάρει σε άνοδο (long) πληρώνουν όσους έχουν ποντάρει σε πτώση (short) — αυτό είναι το funding. Κανονικό ≈ +0,01%. Όταν είναι πολύ υψηλό (π.χ. ≥ 0,05%) υπάρχουν υπερβολικά πολλοί long· αν η τιμή γυρίσει, τα αναγκαστικά κλεισίματα φέρνουν συχνά απότομη πτώση (long squeeze). Πηγή: Binance, εφεδρικά OKX.",
+    deriv_fund_lo: "Το αντίστροφο: funding πολύ αρνητικό (π.χ. ≤ −0,05%) σημαίνει υπερβολικά πολλούς short· αν η τιμή γυρίσει, τα αναγκαστικά κλεισίματα φέρνουν συχνά απότομη άνοδο (short squeeze).",
+    deriv_oi_up: "Ανοιχτές θέσεις (open interest) = πόσα χρήματα είναι «μέσα» στα futures. Απότομη αύξηση (π.χ. ≥ 3% σε μία ώρα) σημαίνει ότι μπαίνουν νέα χρήματα με μόχλευση και συχνά ακολουθεί έντονη κίνηση. Δεν δείχνει κατεύθυνση.",
+    sg: "Η βαθμολογία (−100 έως +100) είναι ο σταθμισμένος μέσος όρος των ενεργών ενδείξεων του νομίσματος (RSI, MACD, EMA, Bollinger, pivot, μεγάλο κερί, βιβλίο, αποκλίσεις, funding· αν δεν έχεις ενεργή καμία, χρησιμοποιούνται όλες). Κάθε ένδειξη δίνει −1 (πώληση) έως +1 (αγορά).\n+60…+100 ισχυρή εικόνα αγοράς · +20…+60 κλίση προς αγορά · −20…+20 ουδέτερη · −60…−20 κλίση προς πώληση · −100…−60 ισχυρή εικόνα πώλησης.\nΔείχνει πόσο συμφωνούν οι ενδείξεις — όχι πιθανότητα.\n\nΌριο βαθμολογίας: από εκεί και πέρα στέλνει μήνυμα (π.χ. 60 → πάνω από +60 ή κάτω από −60), αν ισχύει σε 2 συνεχόμενους ελέγχους.\n\nΠρόταση αγοράς/πώλησης: η κοντινότερη στήριξη κάτω (για αγορά) ή αντίσταση πάνω (για πώληση) από την τρέχουσα τιμή — από pivot, Bollinger, EMA, υψηλά/χαμηλά, τοίχους βιβλίου και τα δικά σου όρια.\nΣτόχος: το επόμενο επίπεδο στην αντίθετη πλευρά.\nΌριο ακύρωσης (stop-loss): μισό ATR πέρα από την τιμή πρότασης· αν η τιμή το ξεπεράσει, το σενάριο ακυρώνεται. Η εφαρμογή δεν βάζει εντολές — βάλ' το εσύ στη Revolut αν θέλεις προστασία.\nΑναλογία κέρδους/ρίσκου: (απόσταση ως στόχο) / (απόσταση ως όριο ακύρωσης). 1 = κερδίζεις όσα ρισκάρεις, 2 = διπλάσια· κάτω από 1 προειδοποίηση, πάνω από 10 γράφεται «10+» (συνήθως πολύ κοντινό όριο, όχι πραγματική ευκαιρία).\n\nΕνδεικτικές προτάσεις, όχι επενδυτικές συμβουλές.",
+    only: "Όλες: κάθε ενεργός κανόνας στέλνει μήνυμα.\nΜόνο προτάσεις τιμών: στέλνουν μόνο οι «Προτεινόμενες τιμές αγοράς/πώλησης» (οι υπόλοιποι κανόνες τροφοδοτούν τη βαθμολογία αλλά δεν στέλνουν).\nΜόνο οι τιμές που όρισα: μόνο οι κανόνες «Τιμή κάτω/πάνω από…».\nΙσχύει για ήχο, browser, ntfy, Telegram και, μετά την «Αποθήκευση κανόνων στο GitHub», και για το Worker 24/7."
+  };
+  const helpBtn = (key) => `<button class="icon-btn al-i" data-info="${key}" title="Βοήθεια">ⓘ</button>`;
+  const helpBox = (key) => `<div class="al-explain" id="alx-${key}" style="display:none; white-space:pre-line;">${esc(HELP[key] || "")}</div>`;
   const TECH_INFO = {
     rsi_os:  "Ο RSI έπεσε κάτω από 30: η τιμή έχει πέσει πολύ γρήγορα και μπορεί να ανακάμψει (πιθανή αγορά).",
     rsi_ob:  "Ο RSI ανέβηκε πάνω από 70: η τιμή έχει ανέβει πολύ γρήγορα και μπορεί να υποχωρήσει (πιθανή πώληση).",
@@ -8118,12 +8143,12 @@ loadData();
             <option value="deriv_fund_hi">Futures: υπερβολικά long (funding ≥ …%)</option><option value="deriv_fund_lo">Futures: υπερβολικά short (funding ≤ −…%)</option>
             <option value="deriv_oi_up">Futures: ανοιχτές θέσεις +…% σε 1 ώρα</option></select>
           <div class="al-valrow"><input type="number" id="alValue" step="any" placeholder="τιμή"><span id="alUnit" class="al-note"></span></div>
-          <button class="primary" id="alAdd">+ Προσθήκη</button></div>
-        <div class="al-note">Κανόνες «Βιβλίου»: ειδοποιούν όταν η εικόνα του βιβλίου εντολών κρατά σε 2 συνεχόμενους ελέγχους. Πίεση = % όγκου αγορών (ή πωλήσεων) στο ±1% γύρω από την τιμή (π.χ. 65). Τοίχος = μεμονωμένη εντολή τόσες φορές πάνω από το τυπικό επίπεδο (π.χ. 8).<br>Κανόνες «Futures» (Binance/OKX): funding = τι πληρώνουν οι θέσεις με μόχλευση κάθε 8 ώρες· κανονικό ≈ 0,01%, ακραίο από 0,05% (βάλε π.χ. 0.05). Ανοιχτές θέσεις: % αύξηση σε 1 ώρα (π.χ. 3).</div>
+          <button class="primary" id="alAdd">+ Προσθήκη</button> ${helpBtn("type")}</div>
+        <div class="al-explain" id="alx-type" style="display:none; white-space:pre-line;"></div>
         <h3 style="margin-top:0.9rem;">Τεχνικά σήματα — ${esc(coinName(selCoin))}</h3>
         <div class="al-row"><button id="alTechAll" style="font-size:0.78rem; padding:0.2rem 0.5rem;">Επιλογή όλων</button><button id="alTechNone" style="font-size:0.78rem; padding:0.2rem 0.5rem;">Καμία</button></div>
         ${tech}
-        <h3 style="margin-top:0.9rem;">Προτεινόμενες τιμές αγοράς/πώλησης — ${esc(coinName(selCoin))}</h3>
+        <h3 style="margin-top:0.9rem;">Προτεινόμενες τιμές αγοράς/πώλησης — ${esc(coinName(selCoin))} ${helpBtn("sg")}</h3>${helpBox("sg")}
         <div class="al-note">Συνδυάζει τα ενεργά τεχνικά σήματα, τους κανόνες βιβλίου και τα όρια τιμής σου και προτείνει τιμή αγοράς ή πώλησης, στόχο και όριο ακύρωσης. Στέλνει μήνυμα μόνο όταν η βαθμολογία (−100…+100) περάσει το όριο σε 2 συνεχόμενους ελέγχους. Ενδεικτικές προτάσεις, όχι επενδυτικές συμβουλές.</div>
         ${(() => { const sg = cfg.rules.find(x => x.coin === selCoin && x.type === "suggest"); return `<div class="al-row">
           <label><input type="checkbox" id="sgOn" ${sg && sg.on ? "checked" : ""}> <b>Ενεργό</b></label>
@@ -8148,7 +8173,7 @@ loadData();
       </div>
     `;
     const settingsHtml = `
-      <div class="al-sec"><h3>Ποιες ειδοποιήσεις να λαμβάνω</h3>
+      <div class="al-sec"><h3>Ποιες ειδοποιήσεις να λαμβάνω ${helpBtn("only")}</h3>${helpBox("only")}
         <select id="alOnly"><option value="all" ${cfg.only !== "suggest" ? "selected" : ""}>Όλες (τιμές, κινήσεις, τεχνικά σήματα, βιβλίο, προτάσεις)</option>
           <option value="suggest" ${cfg.only === "suggest" ? "selected" : ""}>Μόνο προτάσεις τιμών αγοράς/πώλησης</option>
           <option value="price" ${cfg.only === "price" ? "selected" : ""}>Μόνο οι τιμές που όρισα εγώ (πάνω / κάτω από…)</option></select>
@@ -8179,6 +8204,7 @@ loadData();
           <input type="password" id="ghToken" value="${esc(gh.token)}" placeholder="GitHub token (fine-grained, Contents: Read and write, μόνο για αυτό το repo)" autocomplete="off">
           <label class="al-row"><input type="checkbox" id="ghNoTopic" ${gh.noTopic ? "checked" : ""}> Να μη γράφεται το θέμα ntfy στο αρχείο (το βάζω ως Secret NTFY_TOPIC)</label>
           <label class="al-row"><input type="checkbox" id="ghAuto" ${gh.auto ? "checked" : ""}> Αυτόματη αποθήκευση στο GitHub μετά από κάθε αλλαγή κανόνων</label>
+          <label class="al-row"><input type="checkbox" id="ghAutoLoad" ${gh.autoLoad ? "checked" : ""}> Αυτόματη φόρτωση από το GitHub με το άνοιγμα της εφαρμογής</label>
         </div>
         <div class="al-note">Το token αποθηκεύεται μόνο σε αυτόν τον browser και στέλνεται μόνο στο api.github.com. Φτιάξ' το από GitHub → Settings → Developer settings → Fine-grained tokens, με πρόσβαση μόνο σε αυτό το repo και δικαίωμα «Contents: Read and write».</div>
       </details>
@@ -8210,13 +8236,14 @@ ${syncHtml}
       ? topCoinHtml + activeSec + coinSecEl + noteHtml
       : headHtml + activeSec + coinSecEl + histSec + noteHtml;
     $("alMenu").innerHTML = settingsHtml;
+    $("alMenu").querySelectorAll("[data-info]").forEach(b => b.addEventListener("click", (e) => { e.stopPropagation(); const x = $("alx-" + b.dataset.info); if (x) x.style.display = x.style.display === "none" ? "" : "none"; }));
     $("alMenu").style.display = setOpen ? "block" : "none";
     if ($("modalAlertBtn")) coinBadge();
     const body = $("alertsBody");
     body.querySelectorAll("[data-qdel]").forEach(b => b.addEventListener("click", () => { cfg.rules = cfg.rules.filter(r => r.id !== b.dataset.qdel); delete state[b.dataset.qdel]; save(); badge(); saveState(); render(); }));
     body.querySelectorAll("[data-coin]").forEach(b => b.addEventListener("click", () => { selCoin = b.dataset.coin; render(); }));
     if (selCoin) {
-      body.querySelectorAll("[data-info]").forEach(b => b.addEventListener("click", (e) => { e.stopPropagation(); const x = $("alx-" + b.dataset.info); x.style.display = x.style.display === "none" ? "" : "none"; }));
+      body.querySelectorAll("[data-info]").forEach(b => b.addEventListener("click", (e) => { e.stopPropagation(); const x = $("alx-" + b.dataset.info); if (x) x.style.display = x.style.display === "none" ? "" : "none"; }));
       const gsel = $("grSel");
       if (gsel) {
         grSelId = gsel.value;
@@ -8281,7 +8308,8 @@ ${syncHtml}
         else if (t === "deriv_oi_up") $("alValue").placeholder = "π.χ. 3";
         else $("alValue").placeholder = "π.χ. 5";
       };
-      typeSel.addEventListener("change", upd); upd();
+      const updHelp = () => { const x = $("alx-type"); if (x) x.textContent = HELP[typeSel.value] || ""; };
+      typeSel.addEventListener("change", () => { upd(); updHelp(); }); upd(); updHelp();
       $("alAdd").addEventListener("click", () => {
         const t = typeSel.value, v = parseFloat($("alValue").value);
         if (!isFinite(v) || v <= 0 || (t.startsWith("book_imb") && (v <= 50 || v >= 100)) || (t.startsWith("book_wall") && v < 2)) { $("alValue").focus(); return; }
@@ -8316,7 +8344,7 @@ ${syncHtml}
     });
     const ghField = (id, key, isCheck) => $(id).addEventListener("change", (e) => { gh[key] = isCheck ? e.target.checked : e.target.value.trim(); saveGh(); });
     ghField("ghRepo", "repo"); ghField("ghBranch", "branch"); ghField("ghPath", "path"); ghField("ghToken", "token");
-    ghField("ghNoTopic", "noTopic", true); ghField("ghAuto", "auto", true);
+    ghField("ghNoTopic", "noTopic", true); ghField("ghAuto", "auto", true); ghField("ghAutoLoad", "autoLoad", true);
     $("ghPush").addEventListener("click", () => { ["ghRepo", "ghBranch", "ghPath", "ghToken"].forEach(id => $(id).dispatchEvent(new Event("change"))); ghPush(false); });
     $("ghPull").addEventListener("click", () => { ["ghRepo", "ghBranch", "ghPath", "ghToken"].forEach(id => $(id).dispatchEvent(new Event("change"))); ghPull(); });
     const tgSt = (m, ok) => { const el = $("tgStatus"); el.textContent = m; el.style.color = ok === true ? "#3ddc97" : ok === false ? "#ff5c6c" : ""; };
@@ -8413,7 +8441,9 @@ ${syncHtml}
 
   badge();
   setInterval(evaluate, 60000);
-  setTimeout(evaluate, 4000);
+  // αυτόματη φόρτωση κανόνων από το GitHub με το άνοιγμα (αν είναι ενεργή και υπάρχουν repo/token σε αυτή τη συσκευή)
+  if (gh.autoLoad && gh.repo && gh.token) ghPull().finally(() => setTimeout(evaluate, 1500));
+  else setTimeout(evaluate, 4000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) evaluate(); });
 })();
 </script>

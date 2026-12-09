@@ -940,13 +940,115 @@ const COINGECKO_BASE = "https://api.coingecko.com/api/v3";
 
 
 
+
+/* ---------- Συμπίεση Bollinger & αποκλίσεις RSI ---------- */
+function sgRsiSeries(c, p = 14) {
+  const o = new Array(c.length).fill(null);
+  if (c.length < p + 2) return o;
+  let g = 0, l = 0;
+  for (let i = 1; i <= p; i++) { const d = c[i] - c[i - 1]; if (d > 0) g += d; else l -= d; }
+  g /= p; l /= p; o[p] = l === 0 ? 100 : 100 - 100 / (1 + g / l);
+  for (let i = p + 1; i < c.length; i++) { const d = c[i] - c[i - 1]; g = (g * (p - 1) + Math.max(d, 0)) / p; l = (l * (p - 1) + Math.max(-d, 0)) / p; o[i] = l === 0 ? 100 : 100 - 100 / (1 + g / l); }
+  return o;
+}
+function bbInfo(c) {
+  // εύρος μπαντών (4σ/μέσος) και μπάντες ανά κερί
+  const w = new Array(c.length).fill(null), up = [], lo = [];
+  for (let i = 19; i < c.length; i++) {
+    const s = c.slice(i - 19, i + 1), m = s.reduce((a, b) => a + b, 0) / 20, sd = Math.sqrt(s.reduce((a, b) => a + (b - m) ** 2, 0) / 20);
+    w[i] = m > 0 ? 4 * sd / m : null; up[i] = m + 2 * sd; lo[i] = m - 2 * sd;
+  }
+  return { w, up, lo };
+}
+function isSqueeze(w, i) {
+  // συμπίεση: το εύρος είναι στο ελάχιστο (±5%) των τελευταίων έως 80 κεριών
+  if (w[i] === null) return false;
+  const prev = w.slice(Math.max(19, i - 80), i).filter(x => x !== null);
+  if (prev.length < 40) return false;
+  const med = prev.slice().sort((a, b) => a - b)[Math.floor(prev.length / 2)];
+  return w[i] <= Math.min(...prev) * 1.05 && w[i] <= med * 0.6; // και πραγματικά στενό: ≤ 60% του τυπικού εύρους
+}
+function divFind(cs, bull, minAge, maxAge) {
+  // απόκλιση: νέο χαμηλό τιμής με υψηλότερο χαμηλό RSI (ή ανάποδα για κορυφές). Τα ακραία σημεία επιβεβαιώνονται με 3 κεριά δεξιά.
+  const n = cs.length, c = cs.map(x => x[4]), r = sgRsiSeries(c), v = cs.map(x => bull ? x[3] : x[2]);
+  const ext = (i) => { for (let k = i - 3; k <= i + 3; k++) if (k !== i && k >= 0 && k < n && (k < i ? (bull ? v[k] <= v[i] : v[k] >= v[i]) : (bull ? v[k] < v[i] : v[k] > v[i]))) return false; return true; };
+  for (let i2 = n - 1 - minAge; i2 >= n - 1 - maxAge && i2 >= 20; i2--) {
+    if (i2 + 3 > n - 1 || !ext(i2) || r[i2] === null) continue;
+    for (let i1 = i2 - 5; i1 >= Math.max(17, i2 - 40); i1--) {
+      if (!ext(i1) || r[i1] === null) continue;
+      const priceOk = bull ? v[i2] < v[i1] : v[i2] > v[i1], rsiOk = bull ? r[i2] > r[i1] + 2 && r[i1] < 40 : r[i2] < r[i1] - 2 && r[i1] > 60;
+      if (priceOk && rsiOk) return { p1: v[i1], p2: v[i2], r1: r[i1], r2: r[i2] };
+      break; // συγκρίνουμε μόνο με το προηγούμενο ακραίο σημείο
+    }
+    return null;
+  }
+  return null;
+}
+function sqzDivCheck(kind, cs) {
+  const n = cs.length, c = cs.map(x => x[4]), f = (v) => bookFmtP(v);
+  if (kind === "sqz" || kind === "sqz_up" || kind === "sqz_dn") {
+    const b = bbInfo(c);
+    if (kind === "sqz") {
+      if (isSqueeze(b.w, n - 1) && !isSqueeze(b.w, n - 2)) return `οι μπάντες Bollinger στένεψαν στο μικρότερο εύρος των τελευταίων κεριών (${(b.w[n - 1] * 100).toFixed(2)}%) — η αγορά «μαζεύει ενέργεια», ετοιμάζεται έντονη κίνηση (η κατεύθυνση δεν είναι ακόμη γνωστή)`;
+      return null;
+    }
+    let recent = false; for (let i = n - 13; i <= n - 2; i++) if (i > 0 && isSqueeze(b.w, i)) { recent = true; break; }
+    if (!recent) return null;
+    if (kind === "sqz_up" && c[n - 1] > b.up[n - 1] && c[n - 2] <= b.up[n - 2]) return `έξοδος από συμπίεση προς τα πάνω: κλείσιμο ${f(c[n - 1])} πάνω από την πάνω μπάντα — πιθανή αρχή έντονης ανόδου`;
+    if (kind === "sqz_dn" && c[n - 1] < b.lo[n - 1] && c[n - 2] >= b.lo[n - 2]) return `έξοδος από συμπίεση προς τα κάτω: κλείσιμο ${f(c[n - 1])} κάτω από την κάτω μπάντα — πιθανή αρχή έντονης πτώσης`;
+    return null;
+  }
+  if (kind === "div_bull" || kind === "div_bear") {
+    const bull = kind === "div_bull", d = divFind(cs, bull, 3, 3); // μόλις επιβεβαιώθηκε (3 κεριά μετά το ακραίο σημείο)
+    if (!d) return null;
+    return bull ? `θετική απόκλιση RSI: η τιμή έκανε νέο χαμηλό (${f(d.p1)} → ${f(d.p2)}) αλλά ο RSI υψηλότερο χαμηλό (${d.r1.toFixed(0)} → ${d.r2.toFixed(0)}) — η πτώση χάνει δύναμη, πιθανή αναστροφή προς τα πάνω`
+      : `αρνητική απόκλιση RSI: η τιμή έκανε νέο υψηλό (${f(d.p1)} → ${f(d.p2)}) αλλά ο RSI χαμηλότερο υψηλό (${d.r1.toFixed(0)} → ${d.r2.toFixed(0)}) — η άνοδος χάνει δύναμη, πιθανή αναστροφή προς τα κάτω`;
+  }
+  return null;
+}
+
+/* ---------- Παράγωγα (futures): funding rate & ανοιχτές θέσεις ---------- */
+async function derivFetch(binSym, getJ) {
+  // Binance Futures → εφεδρικά OKX. funding σε κλάσμα (0.0001 = 0,01%), oiChg = % μεταβολή ανοιχτών θέσεων τελευταίας ώρας
+  const base = String(binSym || "").replace(/USDT$|USDC$|BUSD$/, "");
+  if (!base) throw new Error("δεν υπάρχει σύμβολο futures");
+  let errs = [];
+  try {
+    const p = await getJ(`https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${base}USDT`);
+    const h = await getJ(`https://fapi.binance.com/futures/data/openInterestHist?symbol=${base}USDT&period=5m&limit=13`);
+    const oi = (h || []).map(x => +x.sumOpenInterestValue || +x.sumOpenInterest).filter(isFinite);
+    const fr = +p.lastFundingRate;
+    if (isFinite(fr) && oi.length >= 2) return { src: "Binance", funding: fr, oiChg: (oi[oi.length - 1] / oi[0] - 1) * 100 };
+    errs.push("Binance: ελλιπή δεδομένα");
+  } catch (e) { errs.push("Binance: " + e.message); }
+  try {
+    const p = await getJ(`https://www.okx.com/api/v5/public/funding-rate?instId=${base}-USDT-SWAP`);
+    const h = await getJ(`https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-volume?ccy=${base}&period=5m`);
+    const rows = (h.data || []).slice(0, 13).map(x => +x[1]).filter(isFinite); // νεότερο πρώτο
+    const fr = +(p.data && p.data[0] && p.data[0].fundingRate);
+    if (isFinite(fr) && rows.length >= 2) return { src: "OKX", funding: fr, oiChg: (rows[0] / rows[rows.length - 1] - 1) * 100 };
+    errs.push("OKX: ελλιπή δεδομένα");
+  } catch (e) { errs.push("OKX: " + e.message); }
+  throw new Error(errs.join(" · "));
+}
+function derivCheck(r, d) {
+  const fp = (d.funding * 100).toFixed(3);
+  if (r.kind === "fund_hi") return { now: d.funding * 100 >= r.value, off: d.funding * 100 < r.value * 0.7, side: "sell",
+    title: "Υπερβολικές θέσεις αγοράς με μόχλευση", text: `funding +${fp}% — πολλοί έχουν ποντάρει σε άνοδο με δανεικά· αν η τιμή γυρίσει, τα αναγκαστικά κλεισίματα μπορεί να φέρουν απότομη πτώση (long squeeze)` };
+  if (r.kind === "fund_lo") return { now: d.funding * 100 <= -r.value, off: d.funding * 100 > -r.value * 0.7, side: "buy",
+    title: "Υπερβολικές θέσεις πώλησης με μόχλευση", text: `funding ${fp}% — πολλοί έχουν ποντάρει σε πτώση με δανεικά· αν η τιμή γυρίσει, τα αναγκαστικά κλεισίματα μπορεί να φέρουν απότομη άνοδο (short squeeze)` };
+  return { now: d.oiChg >= r.value, off: d.oiChg < r.value * 0.5, side: "info",
+    title: "Απότομη αύξηση ανοιχτών θέσεων", text: `οι ανοιχτές θέσεις στα futures αυξήθηκαν ${d.oiChg.toFixed(1)}% την τελευταία ώρα (funding ${fp}%) — μπαίνουν νέα χρήματα με μόχλευση, ετοιμάζεται έντονη κίνηση` };
+}
+const derivLabel = (r) => r.kind === "fund_hi" ? `futures: funding ≥ +${r.value}%` : r.kind === "fund_lo" ? `futures: funding ≤ −${r.value}%` : `futures: ανοιχτές θέσεις +${r.value}% / ώρα`;
+
 /* ---------- Σύνθετη πρόταση τιμών αγοράς/πώλησης ---------- */
-const SG_GROUPS = ["rsi", "macd", "bb", "ema", "piv", "big", "book"];
-const sgOfKind = (k) => k.startsWith("rsi") ? "rsi" : k.startsWith("macd") ? "macd" : k.startsWith("bb") ? "bb" : k.startsWith("ema") ? "ema" : k.startsWith("piv") ? "piv" : k.startsWith("big") ? "big" : null;
+const SG_GROUPS = ["rsi", "macd", "bb", "ema", "piv", "big", "book", "div", "deriv"];
+const sgOfKind = (k) => k.startsWith("rsi") ? "rsi" : k.startsWith("macd") ? "macd" : k.startsWith("bb") ? "bb" : k.startsWith("ema") ? "ema" : k.startsWith("piv") ? "piv" : k.startsWith("big") ? "big" : k.startsWith("div") ? "div" : null;
 function sgGroups(coinRules) {
   // παράγοντες = τα ενεργά τεχνικά σήματα / κανόνες βιβλίου του νομίσματος· αν δεν υπάρχει κανένας, χρησιμοποιούνται όλοι
   const g = new Set();
-  coinRules.filter(r => r.on).forEach(r => { if (r.type === "tech") { const x = sgOfKind(r.kind); if (x) g.add(x); } else if (r.type === "book") g.add("book"); });
+  coinRules.filter(r => r.on).forEach(r => { if (r.type === "tech") { const x = sgOfKind(r.kind); if (x) g.add(x); } else if (r.type === "book") g.add("book"); else if (r.type === "deriv") g.add("deriv"); });
   return g.size ? [...g] : SG_GROUPS.slice();
 }
 function sgEma(v, p) { const k = 2 / (p + 1), o = []; let e = null; for (const x of v) { e = e === null ? x : x * k + e * (1 - k); o.push(e); } return o; }
@@ -958,7 +1060,7 @@ function sgRsi(c, p = 14) {
   for (let i = p + 1; i < c.length; i++) { const d = c[i] - c[i - 1]; g = (g * (p - 1) + Math.max(d, 0)) / p; l = (l * (p - 1) + Math.max(-d, 0)) / p; }
   return l === 0 ? 100 : 100 - 100 / (1 + g / l);
 }
-function suggestCompute(cs, lv, m, groups, userLv, live) {
+function suggestCompute(cs, lv, m, groups, userLv, live, dv) {
   // δείκτες από κλειστά κεριά· «τιμή τώρα» και επίπεδα με βάση τη ζωντανή τιμή (όχι το κλείσιμο του τελευταίου κεριού)
   const n = cs.length; if (n < 60) return null;
   const closes = cs.map(c => c[4]), price = isFinite(live) && live > 0 ? live : m && m.mid > 0 ? m.mid : closes[n - 1];
@@ -980,6 +1082,9 @@ function suggestCompute(cs, lv, m, groups, userLv, live) {
       if (body / ab >= 2.5 && vm >= 2) add("big", 2, L[4] > L[1] ? 1 : -1, `${L[4] > L[1] ? "ισχυρή άνοδος" : "ισχυρή πτώση"} με όγκο ×${vm.toFixed(1)}`); } }
   if (m) { const imb = m.bands["1"].imb; let s = (imb - 0.5) / 0.2; if (m.wallBid && m.wallBid.mult >= 8) s += 0.3; if (m.wallAsk && m.wallAsk.mult >= 8) s -= 0.3;
     add("book", 2, cl(s), `βιβλίο εντολών: ${Math.round(imb * 100)}% αγορές / ${Math.round((1 - imb) * 100)}% πωλήσεις`); }
+  { const db = divFind(cs, true, 3, 12), dr = divFind(cs, false, 3, 12);
+    if (db && !dr) add("div", 2, 1, "θετική απόκλιση RSI (η πτώση χάνει δύναμη)"); else if (dr && !db) add("div", 2, -1, "αρνητική απόκλιση RSI (η άνοδος χάνει δύναμη)"); else add("div", 2, 0, ""); }
+  if (dv) add("deriv", 1, cl(-(dv.funding * 100) / 0.05), dv.funding * 100 >= 0.03 ? `πολλά long με μόχλευση (funding +${(dv.funding * 100).toFixed(3)}%)` : dv.funding * 100 <= -0.03 ? `πολλά short με μόχλευση (funding ${(dv.funding * 100).toFixed(3)}%)` : "");
   if (!fs.length) return null;
   const score = Math.round(100 * fs.reduce((a, f) => a + f.w * f.s, 0) / fs.reduce((a, f) => a + f.w, 0));
   // επίπεδα τιμής (στηρίξεις / αντιστάσεις) από όλα τα διαθέσιμα στοιχεία
@@ -7565,7 +7670,12 @@ loadData();
     piv_up:   { label: "Διάσπαση pivot προς τα πάνω (κλείσιμο πάνω από γραμμή)", side: "buy" },
     piv_dn:   { label: "Διάσπαση pivot προς τα κάτω (κλείσιμο κάτω από γραμμή)", side: "sell" },
     big_up:   { label: "Ισχυρή άνοδος με μεγάλο όγκο (μεγάλο πράσινο κερί)", side: "buy" },
-    big_dn:   { label: "Ισχυρή πτώση με μεγάλο όγκο (μεγάλο κόκκινο κερί)", side: "sell" }
+    big_dn:   { label: "Ισχυρή πτώση με μεγάλο όγκο (μεγάλο κόκκινο κερί)", side: "sell" },
+    sqz:      { label: "Συμπίεση Bollinger — ετοιμάζεται έντονη κίνηση", side: "info" },
+    sqz_up:   { label: "Έξοδος από συμπίεση προς τα πάνω", side: "buy" },
+    sqz_dn:   { label: "Έξοδος από συμπίεση προς τα κάτω", side: "sell" },
+    div_bull: { label: "Θετική απόκλιση RSI (πιθανή αναστροφή προς τα πάνω)", side: "buy" },
+    div_bear: { label: "Αρνητική απόκλιση RSI (πιθανή αναστροφή προς τα κάτω)", side: "sell" }
   };
   const TECH_INFO = {
     rsi_os:  "Ο RSI έπεσε κάτω από 30: η τιμή έχει πέσει πολύ γρήγορα και μπορεί να ανακάμψει (πιθανή αγορά).",
@@ -7579,7 +7689,12 @@ loadData();
     piv_up:  "Το κερί κλείνει πάνω από μια γραμμή pivot (PP, R1, R2, R3) που μόλις είχε από κάτω: η τιμή ξεπερνά αντίσταση και η ορμή γίνεται ανοδική (πιθανή αγορά).",
     piv_dn:  "Το κερί κλείνει κάτω από μια γραμμή pivot (PP, S1, S2, S3) που μόλις είχε από πάνω: η τιμή χάνει στήριξη και η ορμή γίνεται πτωτική (πιθανή πώληση).",
     big_up:  "Ένα κερί με πολύ μεγάλο πράσινο σώμα (τουλάχιστον 2,5 φορές το μέσο των τελευταίων 20) και όγκο τουλάχιστον διπλάσιο από τον μέσο: δυνατή αγοραστική κίνηση.",
-    big_dn:  "Ένα κερί με πολύ μεγάλο κόκκινο σώμα (τουλάχιστον 2,5 φορές το μέσο των τελευταίων 20) και όγκο τουλάχιστον διπλάσιο από τον μέσο: δυνατή πωλητική κίνηση — όπως στο παράδειγμα με το βέλος."
+    big_dn:  "Ένα κερί με πολύ μεγάλο κόκκινο σώμα (τουλάχιστον 2,5 φορές το μέσο των τελευταίων 20) και όγκο τουλάχιστον διπλάσιο από τον μέσο: δυνατή πωλητική κίνηση — όπως στο παράδειγμα με το βέλος.",
+    sqz:     "Οι μπάντες Bollinger στενεύουν στο μικρότερο εύρος των τελευταίων κεριών: η αγορά ηρεμεί και «μαζεύει ενέργεια». Μετά από τέτοιες περιόδους έρχονται συχνά έντονες κινήσεις. Δεν δείχνει κατεύθυνση — δες βιβλίο, όγκο ή την έξοδο από τη συμπίεση.",
+    sqz_up:  "Μετά από συμπίεση (τα τελευταία 12 κεριά) η τιμή κλείνει πάνω από την πάνω μπάντα: η έντονη κίνηση ξεκινά προς τα πάνω.",
+    sqz_dn:  "Μετά από συμπίεση (τα τελευταία 12 κεριά) η τιμή κλείνει κάτω από την κάτω μπάντα: η έντονη κίνηση ξεκινά προς τα κάτω.",
+    div_bull:"Η τιμή κάνει νέο χαμηλό αλλά ο RSI κάνει υψηλότερο χαμηλό: οι πωλητές χάνουν δύναμη και πλησιάζει αναστροφή προς τα πάνω. Επιβεβαιώνεται 3 κεριά μετά το χαμηλό.",
+    div_bear:"Η τιμή κάνει νέο υψηλό αλλά ο RSI κάνει χαμηλότερο υψηλό: οι αγοραστές χάνουν δύναμη και πλησιάζει αναστροφή προς τα κάτω. Επιβεβαιώνεται 3 κεριά μετά την κορυφή."
   };
   const TFS = ["15m", "1h", "4h", "1d"];
   let cfg = { rules: [], groups: [], sound: true, browser: false, ntfy: "", ntfyOn: true, tgOn: true, tgToken: "", tgChat: "", nextId: 1 };
@@ -7645,7 +7760,7 @@ loadData();
     if (cfg.browser && "Notification" in window && Notification.permission === "granted") {
       try { new Notification(title, { body, tag: "ct-" + rule.id }); } catch (e) { /* π.χ. Android Chrome: μόνο μέσω service worker */ }
     }
-    if (cfg.tgOn !== false && cfg.tgToken && cfg.tgChat) tgSend((side === "sell" ? "🔴 " : side === "buy" ? "🟢 " : "🔔 ") + title + "\n" + body).catch(() => {});
+    if (cfg.tgOn !== false && cfg.tgToken && cfg.tgChat) tgSend((side === "sell" ? "🔴 " : side === "buy" ? "🟢 " : side === "info" ? "⚡ " : "🔔 ") + title + "\n" + body).catch(() => {});
     if (cfg.ntfyOn !== false && cfg.ntfy) {
       fetch("https://ntfy.sh/", { method: "POST", body: JSON.stringify({ topic: cfg.ntfy, title, message: body, priority: 4, tags: [side === "sell" ? "chart_with_downwards_trend" : side === "buy" ? "chart_with_upwards_trend" : "bell"] }) }).catch(() => {});
     }
@@ -7723,6 +7838,9 @@ loadData();
       if (!isFinite(a) || !isFinite(b)) return null;
       if (kind === "ema_up" && a <= 0 && b > 0) return hit("ο EMA 20 διέσχισε προς τα πάνω τον EMA 50");
       if (kind === "ema_dn" && a >= 0 && b < 0) return hit("ο EMA 20 διέσχισε προς τα κάτω τον EMA 50");
+    } else if (kind.startsWith("sqz") || kind.startsWith("div_")) {
+      const msg = sqzDivCheck(kind, cs);
+      if (msg) return hit(msg);
     } else if (kind === "big_up" || kind === "big_dn") {
       // μεγάλο κερί (σώμα ≥ 2,5× του μέσου) ΜΕ μεγάλο όγκο (≥ 2× του μέσου) — κλειστό κερί
       if (n < 25) return null;
@@ -7752,6 +7870,7 @@ loadData();
     return null;
   }
 
+  const derivGetJ = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); };
   async function suggestFor(coin, tf, fresh) {
     const cs = (await getCandles(coin, tf, fresh)).slice(0, -1);
     const rs = cfg.rules.filter(x => x.coin === coin), groups = sgGroups(rs);
@@ -7760,7 +7879,8 @@ loadData();
     let lv = null; try { lv = cs.length >= 60 ? pivotLevels(cs, tf) : null; } catch (e) {}
     const userLv = rs.filter(x => x.type === "price" && x.on && (x.cur || currency) === currency).map(x => x.value);
     let live = NaN; try { live = await getPrice(coin); } catch (e) {}
-    return suggestCompute(cs, lv, m, groups, userLv, live);
+    let dv = null; if (groups.includes("deriv") && BINANCE_SYMBOL_MAP[coin]) { try { dv = await derivFetch(BINANCE_SYMBOL_MAP[coin], derivGetJ); } catch (e) {} }
+    return suggestCompute(cs, lv, m, groups, userLv, live, dv);
   }
   let running = false;
   async function evaluate() {
@@ -7769,7 +7889,7 @@ loadData();
     if (!rules.length) return;
     running = true;
     try {
-      const prices = {}, books = {};
+      const prices = {}, books = {}, derivs = {};
       for (const id of new Set(rules.filter(r => r.type === "price").map(r => r.coin))) prices[id] = await getPrice(id);
       for (const r of rules) {
         if ((cfg.only === "suggest" && r.type !== "suggest") || (cfg.only === "price" && r.type !== "price")) continue;   // επιλογή χρήστη
@@ -7799,6 +7919,11 @@ loadData();
               st.armed = false;
               fire(r, `${sym} ${r.type === "drop" ? "πτώση" : "άνοδος"} ${ch.toFixed(1)}% σε 24ω`, `${name}: τιμή ${cur(currency)}${num(last)}.`, r.type === "drop" ? "sell" : "buy");
             } else if (!hitNow && st.armed === false && Math.abs(ch) < r.value * 0.6) st.armed = true;
+          } else if (r.type === "deriv") {
+            const d = derivs[r.coin] || (derivs[r.coin] = await derivFetch(BINANCE_SYMBOL_MAP[r.coin], derivGetJ));
+            const res = derivCheck(r, d);
+            if (res.now && st.armed !== false) { st.armed = false; fire(r, `${sym}: ${res.title}`, `${name} — ${res.text}. Ενδεικτικό σήμα, όχι επενδυτική συμβουλή.`, res.side); }
+            else if (res.off) st.armed = true;
           } else if (r.type === "suggest") {
             const res = await suggestFor(r.coin, r.tf);
             if (!res) continue;
@@ -7824,7 +7949,7 @@ loadData();
             if (res && st.last !== res.at) {
               st.last = res.at;
               const T = TECH[r.kind];
-              fire(r, `${sym} ${r.tf}: ${T.side === "buy" ? "πιθανό σήμα αγοράς" : "πιθανό σήμα πώλησης"}`, `${name} — ${res.msg}. Ενδεικτικό σήμα, όχι επενδυτική συμβουλή.`, T.side);
+              fire(r, `${sym} ${r.tf}: ${T.side === "buy" ? "πιθανό σήμα αγοράς" : T.side === "sell" ? "πιθανό σήμα πώλησης" : "ετοιμάζεται έντονη κίνηση"}`, `${name} — ${res.msg}. Ενδεικτικό σήμα, όχι επενδυτική συμβουλή.`, T.side);
             }
           }
         } catch (e) { /* προσωρινό σφάλμα δικτύου — δοκιμάζουμε στον επόμενο κύκλο */ }
@@ -7839,6 +7964,7 @@ loadData();
     if (r.type === "drop") return `${n}: πτώση ≥ ${r.value}% σε 24ω`;
     if (r.type === "rise") return `${n}: άνοδος ≥ ${r.value}% σε 24ω`;
     if (r.type === "book") return `${n}: ${bookLabel(r)}`;
+    if (r.type === "deriv") return `${n}: ${derivLabel(r)}`;
     if (r.type === "suggest") return `${n} (${r.tf}): προτεινόμενες τιμές (όριο ${r.value}/100)`;
     return `${n} (${r.tf}): ${TECH[r.kind].label}`;
   }
@@ -7935,7 +8061,7 @@ loadData();
   function ghAutoPush() { if (!ghSkipAuto && gh.auto && gh.repo && gh.token) { clearTimeout(ghTimer); ghTimer = setTimeout(() => ghPush(true), 2500); } }
 
   let selCoin = null, grSelId = null, ghOpen = false, setOpen = false, winCoin = null;
-  const grpSummary = (g) => !g ? "" : g.rules.map(r => r.type === "tech" ? `${TECH[r.kind].label.split(" (")[0]} ${r.tf}` : r.type === "book" ? bookLabel(r) : `${r.type === "drop" ? "πτώση" : "άνοδος"} ≥${r.value}%`).join(" · ");
+  const grpSummary = (g) => !g ? "" : g.rules.map(r => r.type === "tech" ? `${TECH[r.kind].label.split(" (")[0]} ${r.tf}` : r.type === "book" ? bookLabel(r) : r.type === "deriv" ? derivLabel(r) : `${r.type === "drop" ? "πτώση" : "άνοδος"} ≥${r.value}%`).join(" · ");
   function grpApply(g, replace) {
     if (!g || !selCoin) return;
     if (replace) cfg.rules = cfg.rules.filter(r => !(r.coin === selCoin && r.type !== "price" && r.type !== "suggest"));
@@ -7988,10 +8114,12 @@ loadData();
         <div class="al-add"><select id="alType"><option value="price_below">Τιμή κάτω από…</option><option value="price_above">Τιμή πάνω από…</option>
             <option value="drop">Πτώση 24ω ≥ …%</option><option value="rise">Άνοδος 24ω ≥ …%</option>
             <option value="book_imb_buy">Βιβλίο: πίεση αγοράς (αγορές ≥ …%)</option><option value="book_imb_sell">Βιβλίο: πίεση πώλησης (πωλήσεις ≥ …%)</option>
-            <option value="book_wall_buy">Βιβλίο: τοίχος αγορών (≥ …× τυπικό)</option><option value="book_wall_sell">Βιβλίο: τοίχος πωλήσεων (≥ …× τυπικό)</option></select>
+            <option value="book_wall_buy">Βιβλίο: τοίχος αγορών (≥ …× τυπικό)</option><option value="book_wall_sell">Βιβλίο: τοίχος πωλήσεων (≥ …× τυπικό)</option>
+            <option value="deriv_fund_hi">Futures: υπερβολικά long (funding ≥ …%)</option><option value="deriv_fund_lo">Futures: υπερβολικά short (funding ≤ −…%)</option>
+            <option value="deriv_oi_up">Futures: ανοιχτές θέσεις +…% σε 1 ώρα</option></select>
           <div class="al-valrow"><input type="number" id="alValue" step="any" placeholder="τιμή"><span id="alUnit" class="al-note"></span></div>
           <button class="primary" id="alAdd">+ Προσθήκη</button></div>
-        <div class="al-note">Κανόνες «Βιβλίου»: ειδοποιούν όταν η εικόνα του βιβλίου εντολών κρατά σε 2 συνεχόμενους ελέγχους. Πίεση = % όγκου αγορών (ή πωλήσεων) στο ±1% γύρω από την τιμή (π.χ. 65). Τοίχος = μεμονωμένη εντολή τόσες φορές πάνω από το τυπικό επίπεδο (π.χ. 8).</div>
+        <div class="al-note">Κανόνες «Βιβλίου»: ειδοποιούν όταν η εικόνα του βιβλίου εντολών κρατά σε 2 συνεχόμενους ελέγχους. Πίεση = % όγκου αγορών (ή πωλήσεων) στο ±1% γύρω από την τιμή (π.χ. 65). Τοίχος = μεμονωμένη εντολή τόσες φορές πάνω από το τυπικό επίπεδο (π.χ. 8).<br>Κανόνες «Futures» (Binance/OKX): funding = τι πληρώνουν οι θέσεις με μόχλευση κάθε 8 ώρες· κανονικό ≈ 0,01%, ακραίο από 0,05% (βάλε π.χ. 0.05). Ανοιχτές θέσεις: % αύξηση σε 1 ώρα (π.χ. 3).</div>
         <h3 style="margin-top:0.9rem;">Τεχνικά σήματα — ${esc(coinName(selCoin))}</h3>
         <div class="al-row"><button id="alTechAll" style="font-size:0.78rem; padding:0.2rem 0.5rem;">Επιλογή όλων</button><button id="alTechNone" style="font-size:0.78rem; padding:0.2rem 0.5rem;">Καμία</button></div>
         ${tech}
@@ -8003,7 +8131,7 @@ loadData();
           <label class="al-note">όριο βαθμολογίας (50–95):</label><input type="number" id="sgThr" min="50" max="95" value="${sg ? sg.value : 60}" style="width:4.5rem;">
           <button id="sgNow">Τι προτείνει τώρα;</button></div><div id="sgOut" class="al-note" style="white-space:pre-line; margin-top:0.3rem;"></div>`; })()}`;
     }
-    const shortTxt = (r) => r.type === "suggest" ? `προτάσεις τιμών ${r.tf}` : r.type === "book" ? bookLabel(r) : r.type === "tech" ? `${TECH[r.kind].label.split(" (")[0].replace("Κλείσιμο ", "")} ${r.tf}` : r.type === "price" ? `τιμή ${r.dir === "below" ? "≤" : "≥"} ${cur(r.cur)}${num(r.value)}` : `${r.type === "drop" ? "πτώση" : "άνοδος"} ≥${r.value}%`;
+    const shortTxt = (r) => r.type === "suggest" ? `προτάσεις τιμών ${r.tf}` : r.type === "book" ? bookLabel(r) : r.type === "deriv" ? derivLabel(r) : r.type === "tech" ? `${TECH[r.kind].label.split(" (")[0].replace("Κλείσιμο ", "")} ${r.tf}` : r.type === "price" ? `τιμή ${r.dir === "below" ? "≤" : "≥"} ${cur(r.cur)}${num(r.value)}` : `${r.type === "drop" ? "πτώση" : "άνοδος"} ≥${r.value}%`;
     const activeCoins = (winCoin ? [winCoin] : ids).filter(id => rulesOf(id).some(r => r.on));
     const activeHtml = activeCoins.length ? activeCoins.map(id => `<div class="al-row" style="align-items:flex-start;">
         <button class="al-chip ${id === selCoin ? "sel" : ""}" data-coin="${id}" title="Άνοιγμα κανόνων ${esc(coinName(id))}">${esc(coinSym(id))}</button>
@@ -8099,7 +8227,7 @@ ${syncHtml}
       }
       $("grSave").addEventListener("click", () => {
         const name = $("grName").value.trim();
-        const rs = rulesOf(selCoin).filter(r => r.type !== "price" && r.type !== "suggest" && r.on).map(r => r.type === "tech" ? { type: "tech", kind: r.kind, tf: r.tf } : r.type === "book" ? { type: "book", kind: r.kind, value: r.value } : { type: r.type, value: r.value });
+        const rs = rulesOf(selCoin).filter(r => r.type !== "price" && r.type !== "suggest" && r.on).map(r => r.type === "tech" ? { type: "tech", kind: r.kind, tf: r.tf } : r.type === "book" || r.type === "deriv" ? { type: r.type, kind: r.kind, value: r.value } : { type: r.type, value: r.value });
         if (!name) { $("grName").focus(); return; }
         if (!rs.length) { $("grName").value = ""; $("grName").placeholder = "Ενεργοποίησε πρώτα κάποιους κανόνες για αυτό το νόμισμα"; return; }
         const ex = cfg.groups.find(g => g.name.toLowerCase() === name.toLowerCase());
@@ -8149,13 +8277,15 @@ ${syncHtml}
         if (t.startsWith("price")) { const m = latestMarketData[selCoin]; $("alValue").placeholder = m ? "τρέχουσα: " + num(m.current_price) : "τιμή"; }
         else if (t.startsWith("book_wall")) $("alValue").placeholder = "π.χ. 8";
         else if (t.startsWith("book_imb")) $("alValue").placeholder = "π.χ. 65";
+        else if (t.startsWith("deriv_fund")) $("alValue").placeholder = "π.χ. 0.05";
+        else if (t === "deriv_oi_up") $("alValue").placeholder = "π.χ. 3";
         else $("alValue").placeholder = "π.χ. 5";
       };
       typeSel.addEventListener("change", upd); upd();
       $("alAdd").addEventListener("click", () => {
         const t = typeSel.value, v = parseFloat($("alValue").value);
         if (!isFinite(v) || v <= 0 || (t.startsWith("book_imb") && (v <= 50 || v >= 100)) || (t.startsWith("book_wall") && v < 2)) { $("alValue").focus(); return; }
-        const rule = t.startsWith("book_") ? { type: "book", kind: t.slice(5), coin: selCoin, value: v } : t.startsWith("price") ? { type: "price", coin: selCoin, dir: t === "price_below" ? "below" : "above", value: v, cur: currency } : { type: t, coin: selCoin, value: v };
+        const rule = t.startsWith("deriv_") ? { type: "deriv", kind: t.slice(6), coin: selCoin, value: v } : t.startsWith("book_") ? { type: "book", kind: t.slice(5), coin: selCoin, value: v } : t.startsWith("price") ? { type: "price", coin: selCoin, dir: t === "price_below" ? "below" : "above", value: v, cur: currency } : { type: t, coin: selCoin, value: v };
         cfg.rules.push({ id: "r" + cfg.nextId++, on: true, ...rule }); save(); badge(); render(); evaluate();
       });
       body.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => { cfg.rules = cfg.rules.filter(r => r.id !== b.dataset.del); delete state[b.dataset.del]; save(); badge(); saveState(); render(); }));

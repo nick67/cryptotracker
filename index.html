@@ -949,6 +949,16 @@ const COINGECKO_BASE = "https://api.coingecko.com/api/v3";
 
 
 
+
+/* ---------- Ποιες κατηγορίες ειδοποιήσεων στέλνονται ---------- */
+const SEND_CATS = ["price", "move", "tech", "book", "deriv", "suggest"];
+const ruleCat = (r) => r.type === "price" ? "price" : r.type === "drop" || r.type === "rise" ? "move" : r.type === "tech" ? "tech" : r.type === "book" ? "book" : r.type === "deriv" ? "deriv" : r.type === "suggest" ? "suggest" : "other";
+function sendCats(c) {
+  // νέα μορφή: c.send = λίστα κατηγοριών· παλιά μορφή: c.only = all | suggest | price
+  if (Array.isArray(c.send)) return c.send.filter(x => SEND_CATS.includes(x));
+  return c.only === "suggest" ? ["suggest"] : c.only === "price" ? ["price"] : SEND_CATS.slice();
+}
+
 /* ---------- Συμπίεση Bollinger & αποκλίσεις RSI ---------- */
 function sgRsiSeries(c, p = 14) {
   const o = new Array(c.length).fill(null);
@@ -7698,7 +7708,7 @@ loadData();
     deriv_fund_lo: "Το αντίστροφο: funding πολύ αρνητικό (π.χ. ≤ −0,05%) σημαίνει υπερβολικά πολλούς short· αν η τιμή γυρίσει, τα αναγκαστικά κλεισίματα φέρνουν συχνά απότομη άνοδο (short squeeze).",
     deriv_oi_up: "Ανοιχτές θέσεις (open interest) = πόσα χρήματα είναι «μέσα» στα futures. Απότομη αύξηση (π.χ. ≥ 3% σε μία ώρα) σημαίνει ότι μπαίνουν νέα χρήματα με μόχλευση και συχνά ακολουθεί έντονη κίνηση. Δεν δείχνει κατεύθυνση.",
     sg: "Η βαθμολογία (−100 έως +100) είναι ο σταθμισμένος μέσος όρος των ενεργών ενδείξεων του νομίσματος (RSI, MACD, EMA, Bollinger, pivot, μεγάλο κερί, βιβλίο, αποκλίσεις, funding· αν δεν έχεις ενεργή καμία, χρησιμοποιούνται όλες). Κάθε ένδειξη δίνει −1 (πώληση) έως +1 (αγορά).\n+60…+100 ισχυρή εικόνα αγοράς · +20…+60 κλίση προς αγορά · −20…+20 ουδέτερη · −60…−20 κλίση προς πώληση · −100…−60 ισχυρή εικόνα πώλησης.\nΔείχνει πόσο συμφωνούν οι ενδείξεις — όχι πιθανότητα.\n\nΌριο βαθμολογίας: από εκεί και πέρα στέλνει μήνυμα (π.χ. 60 → πάνω από +60 ή κάτω από −60), αν ισχύει σε 2 συνεχόμενους ελέγχους.\n\nΠρόταση αγοράς/πώλησης: η κοντινότερη στήριξη κάτω (για αγορά) ή αντίσταση πάνω (για πώληση) από την τρέχουσα τιμή — από pivot, Bollinger, EMA, υψηλά/χαμηλά, τοίχους βιβλίου και τα δικά σου όρια.\nΣτόχος: το επόμενο επίπεδο στην αντίθετη πλευρά.\nΌριο ακύρωσης (stop-loss): μισό ATR πέρα από την τιμή πρότασης· αν η τιμή το ξεπεράσει, το σενάριο ακυρώνεται. Η εφαρμογή δεν βάζει εντολές — βάλ' το εσύ στη Revolut αν θέλεις προστασία.\nΑναλογία κέρδους/ρίσκου: (απόσταση ως στόχο) / (απόσταση ως όριο ακύρωσης). 1 = κερδίζεις όσα ρισκάρεις, 2 = διπλάσια· κάτω από 1 προειδοποίηση, πάνω από 10 γράφεται «10+» (συνήθως πολύ κοντινό όριο, όχι πραγματική ευκαιρία).\n\nΕνδεικτικές προτάσεις, όχι επενδυτικές συμβουλές.",
-    only: "Όλες: κάθε ενεργός κανόνας στέλνει μήνυμα.\nΜόνο προτάσεις τιμών: στέλνουν μόνο οι «Προτεινόμενες τιμές αγοράς/πώλησης» (οι υπόλοιποι κανόνες τροφοδοτούν τη βαθμολογία αλλά δεν στέλνουν).\nΜόνο οι τιμές που όρισα: μόνο οι κανόνες «Τιμή κάτω/πάνω από…».\nΙσχύει για ήχο, browser, ntfy, Telegram και, μετά την «Αποθήκευση κανόνων στο GitHub», και για το Worker 24/7."
+    only: "Τσέκαρε ποιες κατηγορίες θέλεις να σου στέλνουν μήνυμα — μπορείς να συνδυάσεις όσες θέλεις (π.χ. μόνο «Τιμές που όρισα» + «Προτάσεις»).\nΟι κανόνες των κατηγοριών που δεν είναι τσεκαρισμένες δεν στέλνουν, αλλά οι ενεργοί εξακολουθούν να τροφοδοτούν τη βαθμολογία των προτάσεων.\nΙσχύει για ήχο, browser, ntfy, Telegram και, μετά την «Αποθήκευση κανόνων στο GitHub», και για το Worker 24/7.",
   };
   const helpBtn = (key) => `<button class="icon-btn al-i" data-info="${key}" title="Βοήθεια">ⓘ</button>`;
   const helpBox = (key) => `<div class="al-explain" id="alx-${key}" style="display:none; white-space:pre-line;">${esc(HELP[key] || "")}</div>`;
@@ -7917,7 +7927,7 @@ loadData();
       const prices = {}, books = {}, derivs = {};
       for (const id of new Set(rules.filter(r => r.type === "price").map(r => r.coin))) prices[id] = await getPrice(id);
       for (const r of rules) {
-        if ((cfg.only === "suggest" && r.type !== "suggest") || (cfg.only === "price" && r.type !== "price")) continue;   // επιλογή χρήστη
+        if (!sendCats(cfg).includes(ruleCat(r))) continue;   // επιλογή χρήστη: ποιες κατηγορίες στέλνονται
         const st = state[r.id] || (state[r.id] = {});
         const name = coinName(r.coin), sym = coinSym(r.coin);
         try {
@@ -8003,7 +8013,7 @@ loadData();
   try { Object.assign(gh, JSON.parse(localStorage.getItem(GHKEY) || "{}")); } catch (e) {}
   const saveGh = () => { try { localStorage.setItem(GHKEY, JSON.stringify(gh)); } catch (e) {} };
   function buildExport() {
-    return { priceSource, only: cfg.only === "suggest" || cfg.only === "price" ? cfg.only : "all", ntfy: gh.noTopic ? "" : cfg.ntfy, ntfyOn: cfg.ntfyOn !== false, tgOn: cfg.tgOn !== false, exported: new Date().toISOString(),
+    return { priceSource, send: sendCats(cfg), ntfy: gh.noTopic ? "" : cfg.ntfy, ntfyOn: cfg.ntfyOn !== false, tgOn: cfg.tgOn !== false, exported: new Date().toISOString(),
       rules: cfg.rules.map(r => ({ ...r, name: coinName(r.coin), sym: coinSym(r.coin), cur: r.cur || currency, kraken: KRAKEN_EUR_MAP[r.coin] || null, binance: BINANCE_SYMBOL_MAP[r.coin] || null })) };
   }
   const b64 = (str) => { const bytes = new TextEncoder().encode(str); let bin = ""; bytes.forEach(b => bin += String.fromCharCode(b)); return btoa(bin); };
@@ -8076,7 +8086,7 @@ loadData();
       cfg.nextId = Math.max(cfg.nextId, ...cfg.rules.map(r => parseInt(String(r.id).replace(/\D/g, "")) || 0)) + 1;
       if (data.ntfy && !cfg.ntfy) cfg.ntfy = data.ntfy;
       if (typeof data.ntfyOn === "boolean") cfg.ntfyOn = data.ntfyOn;
-      if (["suggest", "price", "all"].includes(data.only)) cfg.only = data.only;
+      if (Array.isArray(data.send)) cfg.send = data.send.filter(x => SEND_CATS.includes(x)); else if (["suggest", "price", "all"].includes(data.only)) { cfg.send = sendCats({ only: data.only }); }
       if (typeof data.tgOn === "boolean") cfg.tgOn = data.tgOn;
       state = {}; ghSkipAuto = true; save(); ghSkipAuto = false; saveState(); badge(); render();
       ghSetStatus(`✔ Φορτώθηκαν ${cfg.rules.length} κανόνες από το GitHub.`, true);
@@ -8174,9 +8184,7 @@ loadData();
     `;
     const settingsHtml = `
       <div class="al-sec"><h3>Ποιες ειδοποιήσεις να λαμβάνω ${helpBtn("only")}</h3>${helpBox("only")}
-        <select id="alOnly"><option value="all" ${cfg.only !== "suggest" ? "selected" : ""}>Όλες (τιμές, κινήσεις, τεχνικά σήματα, βιβλίο, προτάσεις)</option>
-          <option value="suggest" ${cfg.only === "suggest" ? "selected" : ""}>Μόνο προτάσεις τιμών αγοράς/πώλησης</option>
-          <option value="price" ${cfg.only === "price" ? "selected" : ""}>Μόνο οι τιμές που όρισα εγώ (πάνω / κάτω από…)</option></select>
+        <div id="alSend" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(15rem,1fr)); gap:0.15rem 0.8rem;">${[["price", "Τιμές που όρισα εγώ (πάνω / κάτω από…)"], ["move", "Πτώση / άνοδος 24ώρου"], ["tech", "Τεχνικά σήματα"], ["book", "Βιβλίο εντολών"], ["deriv", "Futures (funding, ανοιχτές θέσεις)"], ["suggest", "Προτάσεις τιμών αγοράς/πώλησης"]].map(([k, l]) => `<label class="al-row"><input type="checkbox" data-send="${k}" ${sendCats(cfg).includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div>
         <div class="al-note">Ισχύει για όλους τους τρόπους (ήχος, browser, ntfy, Telegram) και για το Worker 24/7 — μετά την αλλαγή πάτα «Αποθήκευση κανόνων στο GitHub». Οι προτάσεις εξακολουθούν να χρησιμοποιούν τους ενεργούς κανόνες ως δεδομένα (όταν είναι ενεργές).</div>
       </div>
       <div class="al-sec"><h3>Τρόπος ειδοποίησης</h3>
@@ -8319,7 +8327,9 @@ ${syncHtml}
       body.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => { cfg.rules = cfg.rules.filter(r => r.id !== b.dataset.del); delete state[b.dataset.del]; save(); badge(); saveState(); render(); }));
       body.querySelectorAll("[data-tg]").forEach(b => b.addEventListener("change", () => { const r = cfg.rules.find(x => x.id === b.dataset.tg); if (r) { r.on = b.checked; if (r.on) state[r.id] = {}; save(); badge(); render(); } }));
     }
-    $("alOnly").addEventListener("change", (e) => { cfg.only = ["suggest", "price"].includes(e.target.value) ? e.target.value : "all"; save(); ghAutoPush(); });
+    $("alSend").querySelectorAll("[data-send]").forEach(cb => cb.addEventListener("change", () => {
+      cfg.send = [...$("alSend").querySelectorAll("[data-send]")].filter(x => x.checked).map(x => x.dataset.send); delete cfg.only; save();
+    }));
     $("alSound").addEventListener("change", (e) => { cfg.sound = e.target.checked; save(); if (cfg.sound) beep("buy"); });
     $("alBrowser").addEventListener("change", async (e) => {
       if (!e.target.checked) { cfg.browser = false; save(); render(); return; }

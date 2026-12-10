@@ -395,6 +395,10 @@
   .al-explain { color: var(--text-dim); font-size: 0.78rem; margin-top: 0.2rem; }
   .al-tag { display: inline-flex; align-items: center; gap: 0.15rem; border: 1px solid var(--border); border-radius: 6px; padding: 0.1rem 0.35rem; font-size: 0.78rem; }
   .al-tag.buy { border-color: #3ddc97; } .al-tag.sell { border-color: #ff5c6c; }
+  .al-tabs { display: flex; gap: 0.3rem; border-bottom: 1px solid var(--border); margin-top: 0.2rem; }
+  .al-tabbtn { border-radius: 8px 8px 0 0; padding: 0.35rem 0.8rem; font-size: 0.85rem; border-bottom: none; }
+  .al-tabbtn.sel { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .al-tabpane { padding-top: 0.5rem; }
   .al-chip { padding: 0.3rem 0.65rem; border-radius: 999px; font-size: 0.82rem; }
   .al-chip.sel { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
   .al-chip .al-n { background: rgba(251,191,36,0.9); color: #111; border-radius: 999px; padding: 0 0.35rem; margin-left: 0.2rem; font-size: 0.72rem; font-weight: 700; }
@@ -428,6 +432,7 @@
     <span id="syncStatusIndicator" style="font-size:0.78rem; color:var(--text-dim);"></span>
     <button id="alertsBtn" title="Ειδοποιήσεις τιμών και σημάτων">🔔 Ειδοποιήσεις<span id="alertsCount"></span><span id="alertsBadge"></span></button>
     <button id="lastMsgsBtn" title="Τα τελευταία 10 μηνύματα ειδοποιήσεων (μένουν αποθηκευμένα)">🕘 Μηνύματα</button>
+    <button id="appSettingsBtn" title="Ρυθμίσεις: τρόπος ειδοποίησης (ήχος, browser, ntfy, Telegram), GitHub, Worker">⚙ Ρυθμίσεις</button>
     <button id="cloudSyncBtn">☁ Cloud Sync</button>
   </div>
 </div>
@@ -465,13 +470,22 @@
   </div>
 </div>
 
+<!-- ΚΕΝΤΡΙΚΕΣ ΡΥΘΜΙΣΕΙΣ -->
+<div class="dialog-overlay" id="appSettingsModal" style="z-index:460;">
+  <div class="dialog-box" style="width:min(560px,96vw); max-height:90vh; display:flex; flex-direction:column; padding:0;">
+    <div class="al-head" style="cursor:default;"><h2>⚙ Ρυθμίσεις</h2>
+      <button id="closeAppSettingsBtn" style="font-size:0.85rem; padding:0.25rem 0.6rem;">✕ Κλείσιμο</button></div>
+    <div id="appSettingsBody" style="overflow:auto; padding:0.7rem 0.85rem; display:flex; flex-direction:column; gap:0.7rem; font-size:0.88rem;"></div>
+  </div>
+</div>
+
 <!-- ALERTS WINDOW (floating, resizable) -->
 <div class="dialog-overlay" id="alertsModal" style="z-index:450;">
   <div class="dialog-box al-win" id="alWin">
     <div class="al-head" id="alHead" title="Σύρε για μετακίνηση">
       <h2 id="alTitle">🔔 Ειδοποιήσεις</h2>
       <span style="display:flex; gap:0.4rem; align-items:center;">
-        <button class="icon-btn" id="alGearBtn" title="Ρυθμίσεις ειδοποιήσεων (τρόπος ειδοποίησης, ntfy, Telegram, GitHub)" style="font-size:1.3rem;">⚙</button>
+        <button class="icon-btn" id="alGearBtn" title="Ποιες ειδοποιήσεις να λαμβάνω" style="font-size:1.3rem;">⚙</button>
         <button id="closeAlertsBtn" title="Κλείσιμο" style="font-size:0.85rem; padding:0.25rem 0.6rem;">✕ Κλείσιμο</button>
       </span>
     </div>
@@ -744,6 +758,7 @@
         <option value="4">.4</option>
       </select>
       <button class="icon-btn" id="modalAlertBtn" title="Ειδοποιήσεις για αυτό το νόμισμα (ο αριθμός = ενεργοί κανόνες)" style="font-size:1.05rem; margin-left:0.4rem;">🔔</button>
+      <button class="icon-btn" id="modalMsgsBtn" title="Τα τελευταία μηνύματα ειδοποιήσεων αυτού του νομίσματος" style="font-size:1.05rem;">🕘</button>
       <button class="icon-btn" id="splitViewBtn" title="Διπλό παράθυρο σύγκρισης" style="font-size:1.1rem; margin-left:0.4rem;">⚏</button>
       <span id="modalOhlcTicker" style="font-size:0.85rem; color:var(--text-dim); margin-left:auto; margin-right:1rem; font-family:monospace;"></span>
       <button class="icon-btn" id="closeModalBtn" style="font-size:1.4rem;">✕</button>
@@ -7763,20 +7778,22 @@ loadData();
       });
     } catch (e) {}
   }
-  function showLastMsgs() {
+  const histOfCoin = (h, coin) => h.coin ? h.coin === coin : new RegExp("^" + coinSym(coin).replace(/[^\w]/g, "") + "[\\s:]", "i").test(h.title || "");
+  function showLastMsgs(coin) {
     let box = $("lastMsgs");
     if (box) { box.remove(); return; }
     box = document.createElement("div"); box.id = "lastMsgs";
-    const items = hist.slice(0, 10);
-    box.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;"><b>🕘 Τελευταία ${items.length} μηνύματα</b>
+    const items = (coin ? hist.filter(h => histOfCoin(h, coin)) : hist).slice(0, 10);
+    box.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;"><b>🕘 ${coin ? esc(coinName(coin)) + " — τ" : "Τ"}ελευταία ${items.length} μηνύματα</b>
       <span><button id="lmClear" style="font-size:0.75rem; padding:0.15rem 0.45rem;">Καθαρισμός</button> <button id="lmClose" style="font-size:0.75rem; padding:0.15rem 0.45rem;">✕</button></span></div>
       ${items.map(h => `<div class="lm ${h.side || ""}"><span class="al-note">${new Date(h.t).toLocaleString("el-GR")}</span><br><b>${esc(h.title)}</b><br>${esc(h.body)}</div>`).join("") || '<div class="al-note" style="margin-top:0.4rem;">Δεν υπάρχουν μηνύματα ακόμη.</div>'}
       <div class="al-note" style="margin-top:0.3rem;">Μηνύματα που έδειξε η εφαρμογή σε αυτή τη συσκευή. Όσα έστειλε το Worker με κλειστή την εφαρμογή βρίσκονται στο Telegram/ntfy.</div>`;
     document.body.appendChild(box);
     $("lmClose").onclick = () => box.remove();
-    $("lmClear").onclick = () => { hist.length = 0; saveState(); box.remove(); if ($("alertsModal").classList.contains("open")) render(); };
+    $("lmClear").onclick = () => { if (coin) { const keep = hist.filter(h => !histOfCoin(h, coin)); hist.length = 0; hist.push(...keep); } else hist.length = 0; saveState(); box.remove(); if ($("alertsModal").classList.contains("open")) render(); };
   }
   $("lastMsgsBtn").addEventListener("click", (e) => { e.stopPropagation(); showLastMsgs(); });
+  $("modalMsgsBtn").addEventListener("click", (e) => { e.stopPropagation(); if (typeof currentModalCoinId !== "undefined" && currentModalCoinId) showLastMsgs(currentModalCoinId); });
   document.addEventListener("click", (e) => { const b = $("lastMsgs"); if (b && !b.contains(e.target)) b.remove(); });
   function toast(title, body, side) {
     let box = $("alertToasts");
@@ -7807,7 +7824,7 @@ loadData();
     });
   }
   function fire(rule, title, body, side) {
-    const entry = { t: Date.now(), title, body, side };
+    const entry = { t: Date.now(), title, body, side, coin: rule.coin };
     hist.unshift(entry); saveState();
     unread++; badge();
     toast(title, body, side); beep(side);
@@ -8114,7 +8131,7 @@ loadData();
   let ghTimer = 0, ghSkipAuto = false;
   function ghAutoPush() { if (!ghSkipAuto && gh.auto && gh.repo && gh.token) { clearTimeout(ghTimer); ghTimer = setTimeout(() => ghPush(true), 2500); } }
 
-  let selCoin = null, grSelId = null, ghOpen = false, setOpen = false, winCoin = null;
+  let alTab = "tech", selCoin = null, grSelId = null, ghOpen = false, setOpen = false, winCoin = null;
   const grpSummary = (g) => !g ? "" : g.rules.map(r => r.type === "tech" ? `${TECH[r.kind].label.split(" (")[0]} ${r.tf}` : r.type === "book" ? bookLabel(r) : r.type === "deriv" ? derivLabel(r) : `${r.type === "drop" ? "πτώση" : "άνοδος"} ≥${r.value}%`).join(" · ");
   function grpApply(g, replace) {
     if (!g || !selCoin) return;
@@ -8146,37 +8163,32 @@ loadData();
           <div class="al-txt">${esc(T.label)} <button class="icon-btn al-i" data-info="${kind}" title="${esc(TECH_INFO[kind])}">ⓘ</button><div class="al-explain" id="alx-${kind}" style="display:none;">${esc(TECH_INFO[kind])}</div></div>
           <select data-tf="${kind}" ${r ? "" : "disabled"}>${TFS.map(t => `<option ${r && r.tf === t || (!r && t === "1h") ? "selected" : ""}>${t}</option>`).join("")}</select></div>`;
       }).join("");
-      const custom = rulesOf(selCoin).filter(r => r.type !== "tech").map(r => `<div class="al-rule ${r.on ? "" : "off"}">
+      const ruleRow = (r) => `<div class="al-rule ${r.on ? "" : "off"}">
           <input type="checkbox" data-tg="${r.id}" ${r.on ? "checked" : ""} title="Ενεργός">
           <div class="al-txt">${esc(ruleText(r))}</div>
-          <button class="icon-btn" data-del="${r.id}" title="Διαγραφή" style="font-size:1.1rem;">✕</button></div>`).join("") || `<div class="al-note">Κανένας κανόνας τιμής ή κίνησης για αυτό το νόμισμα.</div>`;
-      if (!Array.isArray(cfg.groups)) cfg.groups = [];
-      const grp = `
-        <h3 style="margin-top:0.2rem;">Ομάδες κανόνων</h3>
-        <div class="al-add">
-          ${cfg.groups.length ? `<select id="grSel">${cfg.groups.map(g => `<option value="${g.id}" ${g.id === grSelId ? "selected" : ""}>${esc(g.name)} (${g.rules.length})</option>`).join("")}</select>
-          <div class="al-valrow"><button id="grApply" style="flex:1;" title="Προσθέτει/ενημερώνει τους κανόνες της ομάδας στο επιλεγμένο νόμισμα">Εφαρμογή στο ${esc(coinSym(selCoin))}</button>
-            <button id="grReplace" style="flex:1;" title="Σβήνει πρώτα τα τεχνικά σήματα και τους κανόνες % του νομίσματος και βάζει όσα έχει η ομάδα">Αντικατάσταση</button>
-            <button class="icon-btn" id="grDel" title="Διαγραφή ομάδας" style="font-size:1.1rem;">✕</button></div>
-          <div class="al-note" id="grNote">${esc(grpSummary(cfg.groups.find(g => g.id === grSelId) || cfg.groups[0]))}</div>` : `<div class="al-note">Δεν υπάρχουν αποθηκευμένες ομάδες.</div>`}
-          <div class="al-valrow"><input type="text" id="grName" placeholder="Όνομα νέας ομάδας (π.χ. Συντηρητικά)"><button id="grSave" title="Αποθηκεύει τα τρέχοντα τεχνικά σήματα και τους κανόνες ποσοστού του επιλεγμένου νομίσματος">💾 Αποθήκευση</button></div>
-          <div class="al-note">Η ομάδα κρατά τα τεχνικά σήματα (με χρονικό διάστημα) και τους κανόνες πτώσης/ανόδου %. Οι κανόνες συγκεκριμένης τιμής δεν περιλαμβάνονται, γιατί ισχύουν για ένα νόμισμα.</div>
-        </div>`;
-      coinSec = grp + `
-        <h3 style="margin-top:0.9rem;">Τιμή και κίνηση — ${esc(coinName(selCoin))}</h3>
-        ${custom}
-        <div class="al-add"><select id="alType"><option value="price_below">Τιμή κάτω από…</option><option value="price_above">Τιμή πάνω από…</option>
-            <option value="drop">Πτώση 24ω ≥ …%</option><option value="rise">Άνοδος 24ω ≥ …%</option>
-            <option value="book_imb_buy">Βιβλίο: πίεση αγοράς (αγορές ≥ …%)</option><option value="book_imb_sell">Βιβλίο: πίεση πώλησης (πωλήσεις ≥ …%)</option>
+          <button class="icon-btn" data-del="${r.id}" title="Διαγραφή" style="font-size:1.1rem;">✕</button></div>`;
+      const listOf = (types, empty) => rulesOf(selCoin).filter(r => types.includes(r.type)).map(ruleRow).join("") || `<div class="al-note">${empty}</div>`;
+      const addForm = (sfx, opts) => `<div class="al-add"><select id="alType${sfx}">${opts}</select>
+          <div class="al-valrow"><input type="number" id="alValue${sfx}" step="any" placeholder="τιμή"><span id="alUnit${sfx}" class="al-note"></span></div>
+          <button class="primary" id="alAdd${sfx}">+ Προσθήκη</button> ${helpBtn("type" + sfx)}</div>
+        <div class="al-explain" id="alx-type${sfx}" style="display:none; white-space:pre-line;"></div>`;
+      coinSec = `
+        <h3 style="margin-top:0.2rem;">Τιμές & ποσοστά — ${esc(coinName(selCoin))}</h3>
+        ${listOf(["price", "drop", "rise"], "Καμία τιμή ή ποσοστό για αυτό το νόμισμα.")}
+        ${addForm("", `<option value="price_below">Τιμή κάτω από…</option><option value="price_above">Τιμή πάνω από…</option>
+            <option value="drop">Πτώση 24ω ≥ …%</option><option value="rise">Άνοδος 24ω ≥ …%</option>`)}
+        <div class="al-tabs"><button class="al-tabbtn ${alTab === "tech" ? "sel" : ""}" data-altab="tech">📈 Τεχνικά σήματα</button><button class="al-tabbtn ${alTab === "book" ? "sel" : ""}" data-altab="book">📶 Βιβλίο & Futures</button></div>
+        <div class="al-tabpane" data-pane="book" style="${alTab === "book" ? "" : "display:none;"}">
+          ${listOf(["book", "deriv"], "Κανένας κανόνας βιβλίου ή futures για αυτό το νόμισμα.")}
+          ${addForm("2", `<option value="book_imb_buy">Βιβλίο: πίεση αγοράς (αγορές ≥ …%)</option><option value="book_imb_sell">Βιβλίο: πίεση πώλησης (πωλήσεις ≥ …%)</option>
             <option value="book_wall_buy">Βιβλίο: τοίχος αγορών (≥ …× τυπικό)</option><option value="book_wall_sell">Βιβλίο: τοίχος πωλήσεων (≥ …× τυπικό)</option>
             <option value="deriv_fund_hi">Futures: υπερβολικά long (funding ≥ …%)</option><option value="deriv_fund_lo">Futures: υπερβολικά short (funding ≤ −…%)</option>
-            <option value="deriv_oi_up">Futures: ανοιχτές θέσεις +…% σε 1 ώρα</option></select>
-          <div class="al-valrow"><input type="number" id="alValue" step="any" placeholder="τιμή"><span id="alUnit" class="al-note"></span></div>
-          <button class="primary" id="alAdd">+ Προσθήκη</button> ${helpBtn("type")}</div>
-        <div class="al-explain" id="alx-type" style="display:none; white-space:pre-line;"></div>
-        <h3 style="margin-top:0.9rem;">Τεχνικά σήματα — ${esc(coinName(selCoin))}</h3>
+            <option value="deriv_oi_up">Futures: ανοιχτές θέσεις +…% σε 1 ώρα</option>`)}
+        </div>
+        <div class="al-tabpane" data-pane="tech" style="${alTab === "tech" ? "" : "display:none;"}">
         <div class="al-row"><button id="alTechAll" style="font-size:0.78rem; padding:0.2rem 0.5rem;">Επιλογή όλων</button><button id="alTechNone" style="font-size:0.78rem; padding:0.2rem 0.5rem;">Καμία</button></div>
         ${tech}
+        </div>
         <h3 style="margin-top:0.9rem;">Προτεινόμενες τιμές αγοράς/πώλησης — ${esc(coinName(selCoin))} ${helpBtn("sg")}</h3>${helpBox("sg")}
         <div class="al-note">Συνδυάζει τα ενεργά τεχνικά σήματα, τους κανόνες βιβλίου και τα όρια τιμής σου και προτείνει τιμή αγοράς ή πώλησης, στόχο και όριο ακύρωσης. Στέλνει μήνυμα μόνο όταν η βαθμολογία (−100…+100) περάσει το όριο σε 2 συνεχόμενους ελέγχους. Ενδεικτικές προτάσεις, όχι επενδυτικές συμβουλές.</div>
         ${(() => { const sg = cfg.rules.find(x => x.coin === selCoin && x.type === "suggest"); return `<div class="al-row">
@@ -8186,7 +8198,7 @@ loadData();
           <button id="sgNow">Τι προτείνει τώρα;</button></div><div id="sgOut" class="al-note" style="white-space:pre-line; margin-top:0.3rem;"></div>`; })()}`;
     }
     const shortTxt = (r) => r.type === "suggest" ? `προτάσεις τιμών ${r.tf}` : r.type === "book" ? bookLabel(r) : r.type === "deriv" ? derivLabel(r) : r.type === "tech" ? `${TECH[r.kind].label.split(" (")[0].replace("Κλείσιμο ", "")} ${r.tf}` : r.type === "price" ? `τιμή ${r.dir === "below" ? "≤" : "≥"} ${cur(r.cur)}${num(r.value)}` : `${r.type === "drop" ? "πτώση" : "άνοδος"} ≥${r.value}%`;
-    const activeCoins = (winCoin ? [winCoin] : ids).filter(id => rulesOf(id).some(r => r.on));
+    const activeCoins = (selCoin ? [selCoin] : []).filter(id => rulesOf(id).some(r => r.on));
     const activeHtml = activeCoins.length ? activeCoins.map(id => `<div class="al-row" style="align-items:flex-start;">
         <button class="al-chip ${id === selCoin ? "sel" : ""}" data-coin="${id}" title="Άνοιγμα κανόνων ${esc(coinName(id))}">${esc(coinSym(id))}</button>
         <div style="flex:1; display:flex; flex-wrap:wrap; gap:0.3rem;">${rulesOf(id).filter(r => r.on).map(r => `<span class="al-tag ${r.type === "tech" ? (TECH[r.kind].side === "buy" ? "buy" : "sell") : ""}" title="${esc(ruleText(r))}">${esc(shortTxt(r))} <button class="icon-btn" data-qdel="${r.id}" title="Διαγραφή" style="font-size:0.9rem; padding:0 0.15rem;">✕</button></span>`).join("")}</div></div>`).join("")
@@ -8206,6 +8218,8 @@ loadData();
         <div id="alSend" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(15rem,1fr)); gap:0.15rem 0.8rem;">${[["price", "Τιμές που όρισα εγώ (πάνω / κάτω από…)"], ["move", "Πτώση / άνοδος 24ώρου"], ["tech", "Τεχνικά σήματα"], ["book", "Βιβλίο εντολών"], ["deriv", "Futures (funding, ανοιχτές θέσεις)"], ["suggest", "Προτάσεις τιμών αγοράς/πώλησης"]].map(([k, l]) => `<label class="al-row"><input type="checkbox" data-send="${k}" ${sendCats(cfg).includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div>
         <div class="al-note">Ισχύει για όλους τους τρόπους (ήχος, browser, ntfy, Telegram) και για το Worker 24/7 — μετά την αλλαγή πάτα «Αποθήκευση κανόνων στο GitHub». Οι προτάσεις εξακολουθούν να χρησιμοποιούν τους ενεργούς κανόνες ως δεδομένα (όταν είναι ενεργές).</div>
       </div>
+    `;
+    const appSettingsHtml = `
       <div class="al-sec"><h3>Τρόπος ειδοποίησης</h3>
         <label class="al-row"><input type="checkbox" id="alSound" ${cfg.sound ? "checked" : ""}> Ήχος</label>
         <label class="al-row"><input type="checkbox" id="alBrowser" ${cfg.browser && perm !== "denied" && perm !== "unsupported" ? "checked" : ""} ${perm === "unsupported" ? "disabled" : ""}> Ειδοποιήσεις browser
@@ -8253,16 +8267,17 @@ ${syncHtml}
         <div class="al-note">Ρυθμίσεις ειδοποιήσεων μόνο για αυτό το νόμισμα. Οι συνολικές εμφανίζονται στην αρχική οθόνη (κουμπί 🔔 πάνω).</div>
         ${syncHtml}</div>`;
     const activeSec = `
-      <div class="al-sec"><h3>Τρέχουσες ειδοποιήσεις (ενεργοί κανόνες)</h3>${activeHtml}</div>`;
+      <div class="al-sec"><h3>Τρέχουσες ειδοποιήσεις${selCoin ? " — " + esc(coinName(selCoin)) : ""}</h3>${activeHtml}</div>`;
     const histSec = `
-      <div class="al-sec"><h3>Ιστορικό</h3><div class="al-hist">${hist.map(h => `<div><span class="al-note">${new Date(h.t).toLocaleString("el-GR")}</span><br><b style="color:${h.side === "buy" ? "#3ddc97" : h.side === "sell" ? "#ff5c6c" : "inherit"}">${esc(h.title)}</b> ${esc(h.body)}</div>`).join("") || '<span class="al-note">—</span>'}</div></div>`;
+      <div class="al-sec"><h3>Ιστορικό${winCoin ? " — " + esc(coinName(winCoin)) : ""}</h3><div class="al-hist">${(winCoin ? hist.filter(h => histOfCoin(h, winCoin)) : hist).map(h => `<div><span class="al-note">${new Date(h.t).toLocaleString("el-GR")}</span><br><b style="color:${h.side === "buy" ? "#3ddc97" : h.side === "sell" ? "#ff5c6c" : "inherit"}">${esc(h.title)}</b> ${esc(h.body)}</div>`).join("") || '<span class="al-note">—</span>'}</div></div>`;
     const coinSecEl = `
       <div class="al-sec">${coinSec}</div>`;
     $("alTitle").textContent = winCoin ? "🔔 " + coinName(winCoin) : "🔔 Ειδοποιήσεις";
     $("alertsBody").innerHTML = winCoin
-      ? topCoinHtml + activeSec + coinSecEl + noteHtml
+      ? topCoinHtml + activeSec + coinSecEl + histSec + noteHtml
       : headHtml + activeSec + coinSecEl + histSec + noteHtml;
     $("alMenu").innerHTML = settingsHtml;
+    $("appSettingsBody").innerHTML = appSettingsHtml;
     $("alMenu").querySelectorAll("[data-info]").forEach(b => b.addEventListener("click", (e) => { e.stopPropagation(); const x = $("alx-" + b.dataset.info); if (x) x.style.display = x.style.display === "none" ? "" : "none"; }));
     $("alMenu").style.display = setOpen ? "block" : "none";
     if ($("modalAlertBtn")) coinBadge();
@@ -8271,24 +8286,11 @@ ${syncHtml}
     body.querySelectorAll("[data-coin]").forEach(b => b.addEventListener("click", () => { selCoin = b.dataset.coin; render(); }));
     if (selCoin) {
       body.querySelectorAll("[data-info]").forEach(b => b.addEventListener("click", (e) => { e.stopPropagation(); const x = $("alx-" + b.dataset.info); if (x) x.style.display = x.style.display === "none" ? "" : "none"; }));
-      const gsel = $("grSel");
-      if (gsel) {
-        grSelId = gsel.value;
-        gsel.addEventListener("change", () => { grSelId = gsel.value; $("grNote").textContent = grpSummary(cfg.groups.find(g => g.id === grSelId)); });
-        $("grApply").addEventListener("click", () => grpApply(cfg.groups.find(g => g.id === gsel.value), false));
-        $("grReplace").addEventListener("click", () => grpApply(cfg.groups.find(g => g.id === gsel.value), true));
-        $("grDel").addEventListener("click", () => { cfg.groups = cfg.groups.filter(g => g.id !== gsel.value); grSelId = null; save(); render(); });
-      }
-      $("grSave").addEventListener("click", () => {
-        const name = $("grName").value.trim();
-        const rs = rulesOf(selCoin).filter(r => r.type !== "price" && r.type !== "suggest" && r.on).map(r => r.type === "tech" ? { type: "tech", kind: r.kind, tf: r.tf } : r.type === "book" || r.type === "deriv" ? { type: r.type, kind: r.kind, value: r.value } : { type: r.type, value: r.value });
-        if (!name) { $("grName").focus(); return; }
-        if (!rs.length) { $("grName").value = ""; $("grName").placeholder = "Ενεργοποίησε πρώτα κάποιους κανόνες για αυτό το νόμισμα"; return; }
-        const ex = cfg.groups.find(g => g.name.toLowerCase() === name.toLowerCase());
-        if (ex) ex.rules = rs; else { const g = { id: "g" + (cfg.nextGid = (cfg.nextGid || 0) + 1), name, rules: rs }; cfg.groups.push(g); grSelId = g.id; }
-        if (ex) grSelId = ex.id;
-        save(); render();
-      });
+      body.querySelectorAll("[data-altab]").forEach(b => b.addEventListener("click", () => {
+        alTab = b.dataset.altab;
+        body.querySelectorAll("[data-altab]").forEach(x => x.classList.toggle("sel", x === b));
+        body.querySelectorAll("[data-pane]").forEach(p => p.style.display = p.dataset.pane === alTab ? "" : "none");
+      }));
       body.querySelectorAll("[data-tech]").forEach(cb => cb.addEventListener("change", () => {
         const kind = cb.dataset.tech, tf = body.querySelector(`[data-tf="${kind}"]`).value;
         let r = cfg.rules.find(x => x.coin === selCoin && x.type === "tech" && x.kind === kind);
@@ -8324,25 +8326,28 @@ ${syncHtml}
           out.innerHTML = suggestGaugeHtml(res.score, thr) + `<div>${suggestSide(res, thr) ? "Ξεπερνά το όριο — θα σταλεί ειδοποίηση αν επιμείνει." : "Δεν φτάνει το όριο ±" + thr + " — δεν θα σταλεί ειδοποίηση."}</div>` + esc(suggestBody(res, side, v => c + num(v)).split("\n").slice(1).join("\n"));
         } catch (er) { out.textContent = "Σφάλμα: " + (er.message || er); }
       });
-      const typeSel = $("alType");
+      const bindAdd = (sfx) => {
+      const typeSel = $("alType" + sfx);
       const upd = () => {
         const t = typeSel.value;
-        $("alUnit").textContent = t.startsWith("price") ? cur(currency) : t.startsWith("book_wall") ? "×" : "%";
-        if (t.startsWith("price")) { const m = latestMarketData[selCoin]; $("alValue").placeholder = m ? "τρέχουσα: " + num(m.current_price) : "τιμή"; }
-        else if (t.startsWith("book_wall")) $("alValue").placeholder = "π.χ. 8";
-        else if (t.startsWith("book_imb")) $("alValue").placeholder = "π.χ. 65";
-        else if (t.startsWith("deriv_fund")) $("alValue").placeholder = "π.χ. 0.05";
-        else if (t === "deriv_oi_up") $("alValue").placeholder = "π.χ. 3";
-        else $("alValue").placeholder = "π.χ. 5";
+        $("alUnit" + sfx).textContent = t.startsWith("price") ? cur(currency) : t.startsWith("book_wall") ? "×" : "%";
+        if (t.startsWith("price")) { const m = latestMarketData[selCoin]; $("alValue" + sfx).placeholder = m ? "τρέχουσα: " + num(m.current_price) : "τιμή"; }
+        else if (t.startsWith("book_wall")) $("alValue" + sfx).placeholder = "π.χ. 8";
+        else if (t.startsWith("book_imb")) $("alValue" + sfx).placeholder = "π.χ. 65";
+        else if (t.startsWith("deriv_fund")) $("alValue" + sfx).placeholder = "π.χ. 0.05";
+        else if (t === "deriv_oi_up") $("alValue" + sfx).placeholder = "π.χ. 3";
+        else $("alValue" + sfx).placeholder = "π.χ. 5";
       };
-      const updHelp = () => { const x = $("alx-type"); if (x) x.textContent = HELP[typeSel.value] || ""; };
+      const updHelp = () => { const x = $("alx-type" + sfx); if (x) x.textContent = HELP[typeSel.value] || ""; };
       typeSel.addEventListener("change", () => { upd(); updHelp(); }); upd(); updHelp();
-      $("alAdd").addEventListener("click", () => {
-        const t = typeSel.value, v = parseFloat($("alValue").value);
-        if (!isFinite(v) || v <= 0 || (t.startsWith("book_imb") && (v <= 50 || v >= 100)) || (t.startsWith("book_wall") && v < 2)) { $("alValue").focus(); return; }
+      $("alAdd" + sfx).addEventListener("click", () => {
+        const t = typeSel.value, v = parseFloat($("alValue" + sfx).value);
+        if (!isFinite(v) || v <= 0 || (t.startsWith("book_imb") && (v <= 50 || v >= 100)) || (t.startsWith("book_wall") && v < 2)) { $("alValue" + sfx).focus(); return; }
         const rule = t.startsWith("deriv_") ? { type: "deriv", kind: t.slice(6), coin: selCoin, value: v } : t.startsWith("book_") ? { type: "book", kind: t.slice(5), coin: selCoin, value: v } : t.startsWith("price") ? { type: "price", coin: selCoin, dir: t === "price_below" ? "below" : "above", value: v, cur: currency } : { type: t, coin: selCoin, value: v };
         cfg.rules.push({ id: "r" + cfg.nextId++, on: true, ...rule }); save(); badge(); render(); evaluate();
       });
+      };
+      bindAdd(""); bindAdd("2");
       body.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => { cfg.rules = cfg.rules.filter(r => r.id !== b.dataset.del); delete state[b.dataset.del]; save(); badge(); saveState(); render(); }));
       body.querySelectorAll("[data-tg]").forEach(b => b.addEventListener("change", () => { const r = cfg.rules.find(x => x.id === b.dataset.tg); if (r) { r.on = b.checked; if (r.on) state[r.id] = {}; save(); badge(); render(); } }));
     }
@@ -8463,6 +8468,8 @@ ${syncHtml}
     if (window.ResizeObserver) { let tm = 0; new ResizeObserver(() => { clearTimeout(tm); tm = setTimeout(saveWin, 300); }).observe($("alWin")); }
   })();
   $("closeAlertsBtn").addEventListener("click", () => $("alertsModal").classList.remove("open"));
+  $("appSettingsBtn").addEventListener("click", () => { render(); $("appSettingsModal").classList.add("open"); });
+  $("closeAppSettingsBtn").addEventListener("click", () => $("appSettingsModal").classList.remove("open"));
   $("alGearBtn").addEventListener("click", () => { setOpen = !setOpen; $("alMenu").style.display = setOpen ? "block" : "none"; });
   document.addEventListener("mousedown", (e) => {
     if (setOpen && !e.target.closest("#alMenu") && !e.target.closest("#alGearBtn")) { setOpen = false; $("alMenu").style.display = "none"; }

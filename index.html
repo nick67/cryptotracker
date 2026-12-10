@@ -405,7 +405,7 @@
   .al-note { color: var(--text-dim); font-size: 0.76rem; }
   #alertToasts { position: fixed; top: 10px; right: 10px; z-index: 900; display: flex; flex-direction: column; gap: 0.4rem; max-width: min(380px, 92vw); }
   .al-toast { background: var(--panel); border: 1px solid #fbbf24; border-left-width: 5px; border-radius: 8px; padding: 0.55rem 0.75rem; box-shadow: 0 6px 24px rgba(0,0,0,0.5); font-size: 0.85rem; cursor: pointer; }
-  #lastMsgs { position: fixed; top: 4.2rem; right: 1rem; width: min(26rem, calc(100vw - 2rem)); max-height: 70vh; overflow-y: auto; z-index: 3000; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 34px rgba(0,0,0,0.55); padding: 0.6rem 0.75rem; font-size: 0.83rem; }
+  #lastMsgs, #coinSendPop { position: fixed; top: 4.2rem; right: 1rem; width: min(26rem, calc(100vw - 2rem)); max-height: 70vh; overflow-y: auto; z-index: 3000; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 34px rgba(0,0,0,0.55); padding: 0.6rem 0.75rem; font-size: 0.83rem; }
   #lastMsgs .lm { border-left: 4px solid #fbbf24; padding: 0.35rem 0.5rem; margin: 0.35rem 0; background: rgba(255,255,255,0.03); border-radius: 6px; white-space: pre-line; }
   #lastMsgs .lm.buy { border-left-color: #3ddc97; } #lastMsgs .lm.sell { border-left-color: #ff5c6c; } #lastMsgs .lm.info { border-left-color: #38bdf8; }
   .al-toast.buy { border-color: #3ddc97; } .al-toast.sell { border-color: #ff5c6c; }
@@ -485,7 +485,6 @@
     <div class="al-head" id="alHead" title="Σύρε για μετακίνηση">
       <h2 id="alTitle">🔔 Ειδοποιήσεις</h2>
       <span style="display:flex; gap:0.4rem; align-items:center;">
-        <button class="icon-btn" id="alGearBtn" title="Ποιες ειδοποιήσεις να λαμβάνω" style="font-size:1.3rem;">⚙</button>
         <button id="closeAlertsBtn" title="Κλείσιμο" style="font-size:0.85rem; padding:0.25rem 0.6rem;">✕ Κλείσιμο</button>
       </span>
     </div>
@@ -758,6 +757,7 @@
         <option value="4">.4</option>
       </select>
       <button class="icon-btn" id="modalAlertBtn" title="Ειδοποιήσεις για αυτό το νόμισμα (ο αριθμός = ενεργοί κανόνες)" style="font-size:1.05rem; margin-left:0.4rem;">🔔</button>
+      <button class="icon-btn" id="modalSendBtn" title="Ποιες ειδοποιήσεις να λαμβάνω για αυτό το νόμισμα" style="font-size:1.05rem;">⚙</button>
       <button class="icon-btn" id="modalMsgsBtn" title="Τα τελευταία μηνύματα ειδοποιήσεων αυτού του νομίσματος" style="font-size:1.05rem;">🕘</button>
       <button class="icon-btn" id="splitViewBtn" title="Διπλό παράθυρο σύγκρισης" style="font-size:1.1rem; margin-left:0.4rem;">⚏</button>
       <span id="modalOhlcTicker" style="font-size:0.85rem; color:var(--text-dim); margin-left:auto; margin-right:1rem; font-family:monospace;"></span>
@@ -978,6 +978,11 @@ function sendCats(c) {
   return c.only === "suggest" ? ["suggest"] : c.only === "price" ? ["price"] : SEND_CATS.slice();
 }
 
+function sendCatsFor(c, coin) {
+  // ανά νόμισμα: c.sendByCoin[coin] = λίστα κατηγοριών· αλλιώς η παλιά γενική επιλογή (ή όλες)
+  const m = c.sendByCoin && c.sendByCoin[coin];
+  return Array.isArray(m) ? m.filter(x => SEND_CATS.includes(x)) : sendCats(c);
+}
 /* ---------- Συμπίεση Bollinger & αποκλίσεις RSI ---------- */
 function sgRsiSeries(c, p = 14) {
   const o = new Array(c.length).fill(null);
@@ -7779,6 +7784,26 @@ loadData();
     } catch (e) {}
   }
   const histOfCoin = (h, coin) => h.coin ? h.coin === coin : new RegExp("^" + coinSym(coin).replace(/[^\w]/g, "") + "[\\s:]", "i").test(h.title || "");
+  function showCoinSend(coin) {
+    let box = $("coinSendPop");
+    if (box) { box.remove(); return; }
+    box = document.createElement("div"); box.id = "coinSendPop"; box.className = "lastmsgs-like";
+    const cats = sendCatsFor(cfg, coin);
+    const L = [["price", "Τιμές που όρισα εγώ (πάνω / κάτω από…)"], ["move", "Πτώση / άνοδος 24ώρου"], ["tech", "Τεχνικά σήματα"], ["book", "Βιβλίο εντολών"], ["deriv", "Futures (funding, ανοιχτές θέσεις)"], ["suggest", "Προτάσεις τιμών αγοράς/πώλησης"]];
+    box.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;"><b>⚙ ${esc(coinName(coin))} — ποιες ειδοποιήσεις να λαμβάνω</b>
+        <button id="csClose" style="font-size:0.75rem; padding:0.15rem 0.45rem;">✕</button></div>
+      <div style="margin-top:0.4rem;">${L.map(([k, l]) => `<label class="al-row" style="margin:0.2rem 0;"><input type="checkbox" data-cs="${k}" ${cats.includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div>
+      <div class="al-note" style="margin-top:0.3rem;">Ισχύει μόνο για αυτό το νόμισμα, σε όλους τους τρόπους ειδοποίησης (ήχος, browser, ntfy, Telegram) και στο Worker 24/7 μετά την αποθήκευση στο GitHub. Οι κανόνες των μη τσεκαρισμένων κατηγοριών δεν στέλνουν, αλλά, αν είναι ενεργοί, τροφοδοτούν τις προτάσεις τιμών.</div>`;
+    document.body.appendChild(box);
+    $("csClose").onclick = () => box.remove();
+    box.querySelectorAll("[data-cs]").forEach(cb => cb.addEventListener("change", () => {
+      cfg.sendByCoin = cfg.sendByCoin || {};
+      cfg.sendByCoin[coin] = [...box.querySelectorAll("[data-cs]")].filter(x => x.checked).map(x => x.dataset.cs);
+      save();
+    }));
+  }
+  $("modalSendBtn").addEventListener("click", (e) => { e.stopPropagation(); if (typeof currentModalCoinId !== "undefined" && currentModalCoinId) showCoinSend(currentModalCoinId); });
+  document.addEventListener("click", (e) => { const b = $("coinSendPop"); if (b && !b.contains(e.target)) b.remove(); });
   function showLastMsgs(coin) {
     let box = $("lastMsgs");
     if (box) { box.remove(); return; }
@@ -7963,7 +7988,7 @@ loadData();
       const prices = {}, books = {}, derivs = {};
       for (const id of new Set(rules.filter(r => r.type === "price").map(r => r.coin))) prices[id] = await getPrice(id);
       for (const r of rules) {
-        if (!sendCats(cfg).includes(ruleCat(r))) continue;   // επιλογή χρήστη: ποιες κατηγορίες στέλνονται
+        if (!sendCatsFor(cfg, r.coin).includes(ruleCat(r))) continue;   // επιλογή χρήστη: ποιες κατηγορίες στέλνονται
         const st = state[r.id] || (state[r.id] = {});
         const name = coinName(r.coin), sym = coinSym(r.coin);
         try {
@@ -8049,7 +8074,7 @@ loadData();
   try { Object.assign(gh, JSON.parse(localStorage.getItem(GHKEY) || "{}")); } catch (e) {}
   const saveGh = () => { try { localStorage.setItem(GHKEY, JSON.stringify(gh)); } catch (e) {} };
   function buildExport() {
-    return { priceSource, send: sendCats(cfg), ntfy: gh.noTopic ? "" : cfg.ntfy, ntfyOn: cfg.ntfyOn !== false, tgOn: cfg.tgOn !== false, exported: new Date().toISOString(),
+    return { priceSource, send: sendCats(cfg), sendByCoin: cfg.sendByCoin || {}, ntfy: gh.noTopic ? "" : cfg.ntfy, ntfyOn: cfg.ntfyOn !== false, tgOn: cfg.tgOn !== false, exported: new Date().toISOString(),
       rules: cfg.rules.map(r => ({ ...r, name: coinName(r.coin), sym: coinSym(r.coin), cur: r.cur || currency, kraken: KRAKEN_EUR_MAP[r.coin] || null, binance: BINANCE_SYMBOL_MAP[r.coin] || null })) };
   }
   const b64 = (str) => { const bytes = new TextEncoder().encode(str); let bin = ""; bytes.forEach(b => bin += String.fromCharCode(b)); return btoa(bin); };
@@ -8122,6 +8147,7 @@ loadData();
       cfg.nextId = Math.max(cfg.nextId, ...cfg.rules.map(r => parseInt(String(r.id).replace(/\D/g, "")) || 0)) + 1;
       if (data.ntfy && !cfg.ntfy) cfg.ntfy = data.ntfy;
       if (typeof data.ntfyOn === "boolean") cfg.ntfyOn = data.ntfyOn;
+      if (data.sendByCoin && typeof data.sendByCoin === "object") { cfg.sendByCoin = {}; for (const [k, v] of Object.entries(data.sendByCoin)) if (Array.isArray(v)) cfg.sendByCoin[k] = v.filter(x => SEND_CATS.includes(x)); }
       if (Array.isArray(data.send)) cfg.send = data.send.filter(x => SEND_CATS.includes(x)); else if (["suggest", "price", "all"].includes(data.only)) { cfg.send = sendCats({ only: data.only }); }
       if (typeof data.tgOn === "boolean") cfg.tgOn = data.tgOn;
       state = {}; ghSkipAuto = true; save(); ghSkipAuto = false; saveState(); badge(); render();
@@ -8213,12 +8239,7 @@ loadData();
         <div id="ghStatus" class="al-note" style="margin-top:0.4rem;"></div>
       </div>
     `;
-    const settingsHtml = `
-      <div class="al-sec"><h3>Ποιες ειδοποιήσεις να λαμβάνω ${helpBtn("only")}</h3>${helpBox("only")}
-        <div id="alSend" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(15rem,1fr)); gap:0.15rem 0.8rem;">${[["price", "Τιμές που όρισα εγώ (πάνω / κάτω από…)"], ["move", "Πτώση / άνοδος 24ώρου"], ["tech", "Τεχνικά σήματα"], ["book", "Βιβλίο εντολών"], ["deriv", "Futures (funding, ανοιχτές θέσεις)"], ["suggest", "Προτάσεις τιμών αγοράς/πώλησης"]].map(([k, l]) => `<label class="al-row"><input type="checkbox" data-send="${k}" ${sendCats(cfg).includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div>
-        <div class="al-note">Ισχύει για όλους τους τρόπους (ήχος, browser, ntfy, Telegram) και για το Worker 24/7 — μετά την αλλαγή πάτα «Αποθήκευση κανόνων στο GitHub». Οι προτάσεις εξακολουθούν να χρησιμοποιούν τους ενεργούς κανόνες ως δεδομένα (όταν είναι ενεργές).</div>
-      </div>
-    `;
+    const settingsHtml = "";
     const appSettingsHtml = `
       <div class="al-sec"><h3>Τρόπος ειδοποίησης</h3>
         <label class="al-row"><input type="checkbox" id="alSound" ${cfg.sound ? "checked" : ""}> Ήχος</label>
@@ -8351,9 +8372,6 @@ ${syncHtml}
       body.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => { cfg.rules = cfg.rules.filter(r => r.id !== b.dataset.del); delete state[b.dataset.del]; save(); badge(); saveState(); render(); }));
       body.querySelectorAll("[data-tg]").forEach(b => b.addEventListener("change", () => { const r = cfg.rules.find(x => x.id === b.dataset.tg); if (r) { r.on = b.checked; if (r.on) state[r.id] = {}; save(); badge(); render(); } }));
     }
-    $("alSend").querySelectorAll("[data-send]").forEach(cb => cb.addEventListener("change", () => {
-      cfg.send = [...$("alSend").querySelectorAll("[data-send]")].filter(x => x.checked).map(x => x.dataset.send); delete cfg.only; save();
-    }));
     $("alSound").addEventListener("change", (e) => { cfg.sound = e.target.checked; save(); if (cfg.sound) beep("buy"); });
     $("alBrowser").addEventListener("change", async (e) => {
       if (!e.target.checked) { cfg.browser = false; save(); render(); return; }
@@ -8470,9 +8488,8 @@ ${syncHtml}
   $("closeAlertsBtn").addEventListener("click", () => $("alertsModal").classList.remove("open"));
   $("appSettingsBtn").addEventListener("click", () => { render(); $("appSettingsModal").classList.add("open"); });
   $("closeAppSettingsBtn").addEventListener("click", () => $("appSettingsModal").classList.remove("open"));
-  $("alGearBtn").addEventListener("click", () => { setOpen = !setOpen; $("alMenu").style.display = setOpen ? "block" : "none"; });
   document.addEventListener("mousedown", (e) => {
-    if (setOpen && !e.target.closest("#alMenu") && !e.target.closest("#alGearBtn")) { setOpen = false; $("alMenu").style.display = "none"; }
+    if (setOpen && !e.target.closest("#alMenu")) { setOpen = false; $("alMenu").style.display = "none"; }
   });
 
   badge();

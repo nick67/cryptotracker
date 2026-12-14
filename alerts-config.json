@@ -8,7 +8,7 @@
   "ntfy": "",
   "ntfyOn": false,
   "tgOn": true,
-  "exported": "2026-12-14T22:23:51.672Z",
+  "exported": "2026-12-14T22:41:19.163Z",
   "rules": [
     {
       "id": "r245",
@@ -89,25 +89,12 @@
       "binance": "SOLUSDT"
     },
     {
-      "id": "r330",
+      "id": "r332",
       "on": true,
       "type": "price",
       "coin": "solana",
       "dir": "below",
-      "value": 52,
-      "cur": "eur",
-      "name": "Solana",
-      "sym": "SOL",
-      "kraken": "SOLEUR",
-      "binance": "SOLUSDT"
-    },
-    {
-      "id": "r331",
-      "on": true,
-      "type": "price",
-      "coin": "solana",
-      "dir": "above",
-      "value": 54,
+      "value": 50.3,
       "cur": "eur",
       "name": "Solana",
       "sym": "SOL",

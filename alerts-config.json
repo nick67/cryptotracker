@@ -8,7 +8,7 @@
   "ntfy": "",
   "ntfyOn": false,
   "tgOn": true,
-  "exported": "2026-12-13T21:37:16.223Z",
+  "exported": "2026-12-14T07:29:46.156Z",
   "rules": [
     {
       "id": "r245",
@@ -76,12 +76,12 @@
       "binance": "SOLUSDT"
     },
     {
-      "id": "r319",
+      "id": "r320",
       "on": true,
       "type": "price",
       "coin": "solana",
       "dir": "below",
-      "value": 52.5,
+      "value": 53,
       "cur": "eur",
       "name": "Solana",
       "sym": "SOL",

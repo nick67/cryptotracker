@@ -8,7 +8,7 @@
   "ntfy": "",
   "ntfyOn": false,
   "tgOn": true,
-  "exported": "2026-12-16T17:20:17.034Z",
+  "exported": "2026-12-16T18:00:11.450Z",
   "rules": [
     {
       "id": "r245",
@@ -103,7 +103,7 @@
     },
     {
       "id": "r348",
-      "on": false,
+      "on": true,
       "type": "price",
       "coin": "solana",
       "dir": "below",

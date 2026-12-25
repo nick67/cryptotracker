@@ -983,6 +983,16 @@ function sendCatsFor(c, coin) {
   const m = c.sendByCoin && c.sendByCoin[coin];
   return Array.isArray(m) ? m.filter(x => SEND_CATS.includes(x)) : sendCats(c);
 }
+/* ---------- Αλλαγή κλίσης MACD ---------- */
+function macdTurn(line, up) {
+  // στροφή: 3 συνεχόμενα κεριά προς τη μία κατεύθυνση και το τελευταίο κλειστό κερί προς την άλλη
+  const v = line.slice(-5);
+  if (v.length < 5 || v.some(x => x === null || !isFinite(x))) return false;
+  const d = v.slice(1).map((x, i) => x - v[i]);
+  return up ? d[0] < 0 && d[1] < 0 && d[2] < 0 && d[3] > 0 : d[0] > 0 && d[1] > 0 && d[2] > 0 && d[3] < 0;
+}
+const rsiLvl = (x) => { const v = parseFloat(x); return v >= 1 && v <= 99 ? v : 50; };
+
 /* ---------- Συμπίεση Bollinger & αποκλίσεις RSI ---------- */
 function sgRsiSeries(c, p = 14) {
   const o = new Array(c.length).fill(null);
@@ -7703,8 +7713,12 @@ loadData();
   const TECH = {
     rsi_os:   { label: "RSI < 30 (υπερπώληση — πιθανή αγορά)", side: "buy" },
     rsi_ob:   { label: "RSI > 70 (υπεραγορά — πιθανή πώληση)", side: "sell" },
+    rsi_mid_up:   { label: "RSI περνά πάνω από ενδιάμεσο όριο", side: "buy", lvl: true },
+    rsi_mid_dn:   { label: "RSI περνά κάτω από ενδιάμεσο όριο", side: "sell", lvl: true },
     macd_up:  { label: "MACD: ανοδική διασταύρωση", side: "buy" },
     macd_dn:  { label: "MACD: πτωτική διασταύρωση", side: "sell" },
+    macd_turn_up: { label: "MACD: αλλαγή κλίσης προς τα πάνω", side: "buy" },
+    macd_turn_dn: { label: "MACD: αλλαγή κλίσης προς τα κάτω", side: "sell" },
     bb_lo:    { label: "Κλείσιμο κάτω από Bollinger", side: "buy" },
     bb_up:    { label: "Κλείσιμο πάνω από Bollinger", side: "sell" },
     ema_up:   { label: "EMA 20 πάνω από EMA 50 (golden cross)", side: "buy" },
@@ -7739,6 +7753,10 @@ loadData();
   const TECH_INFO = {
     rsi_os:  "Ο RSI έπεσε κάτω από 30: η τιμή έχει πέσει πολύ γρήγορα και μπορεί να ανακάμψει (πιθανή αγορά).",
     rsi_ob:  "Ο RSI ανέβηκε πάνω από 70: η τιμή έχει ανέβει πολύ γρήγορα και μπορεί να υποχωρήσει (πιθανή πώληση).",
+    rsi_mid_up: "Ο RSI περνά από κάτω προς τα πάνω το όριο που γράφεις (συνήθως 50): οι αγοραστές αρχίζουν να υπερτερούν. Μπορείς να βάλεις άλλο όριο, π.χ. 45 ή 60. Όταν ο RSI κινείται γύρω από το όριο μπορεί να ειδοποιεί συχνά.",
+    rsi_mid_dn: "Ο RSI περνά από πάνω προς τα κάτω το όριο που γράφεις (συνήθως 50): οι πωλητές αρχίζουν να υπερτερούν. Μπορείς να βάλεις άλλο όριο, π.χ. 55 ή 40. Όταν ο RSI κινείται γύρω από το όριο μπορεί να ειδοποιεί συχνά.",
+    macd_turn_up: "Η γραμμή MACD έπεφτε για τουλάχιστον 3 κεριά και τώρα άρχισε να ανεβαίνει. Συνήθως έρχεται πριν από την ανοδική διασταύρωση, άρα προειδοποιεί νωρίτερα, αλλά δίνει και περισσότερα λανθασμένα σήματα.",
+    macd_turn_dn: "Η γραμμή MACD ανέβαινε για τουλάχιστον 3 κεριά και τώρα άρχισε να πέφτει. Συνήθως έρχεται πριν από την πτωτική διασταύρωση, άρα προειδοποιεί νωρίτερα, αλλά δίνει και περισσότερα λανθασμένα σήματα.",
     macd_up: "Η γραμμή MACD ανεβαίνει πάνω από τη γραμμή σήματος: η ορμή γίνεται ανοδική (πιθανή αγορά).",
     macd_dn: "Η γραμμή MACD κατεβαίνει κάτω από τη γραμμή σήματος: η ορμή γίνεται πτωτική (πιθανή πώληση).",
     bb_lo:   "Κερί που κλείνει κάτω από την κάτω μπάντα Bollinger: ασυνήθιστα χαμηλή τιμή, συχνά ακολουθεί επιστροφή προς τον μέσο (πιθανή αγορά).",
@@ -7756,6 +7774,7 @@ loadData();
     div_bear:"Η τιμή κάνει νέο υψηλό αλλά ο RSI κάνει χαμηλότερο υψηλό: οι αγοραστές χάνουν δύναμη και πλησιάζει αναστροφή προς τα κάτω. Επιβεβαιώνεται 3 κεριά μετά την κορυφή."
   };
   const TFS = ["15m", "1h", "4h", "1d"];
+  const techLabel = (r) => TECH[r.kind].lvl ? `RSI ${r.kind === "rsi_mid_up" ? "πάνω" : "κάτω"} από ${rsiLvl(r.lvl)}` : TECH[r.kind].label;
   let cfg = { rules: [], groups: [], sound: true, browser: false, ntfy: "", ntfyOn: true, tgOn: true, tgToken: "", tgChat: "", nextId: 1 };
   let state = {}, hist = [];
   try { Object.assign(cfg, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) {}
@@ -7787,23 +7806,30 @@ loadData();
   function showCoinSend(coin) {
     let box = $("coinSendPop");
     if (box) { box.remove(); return; }
-    box = document.createElement("div"); box.id = "coinSendPop"; box.className = "lastmsgs-like";
+    box = document.createElement("div"); box.id = "coinSendPop"; box.dataset.coin = coin;
     const cats = sendCatsFor(cfg, coin);
     const L = [["price", "Τιμές που όρισα εγώ (πάνω / κάτω από…)"], ["move", "Πτώση / άνοδος 24ώρου"], ["tech", "Τεχνικά σήματα"], ["book", "Βιβλίο εντολών"], ["deriv", "Futures (funding, ανοιχτές θέσεις)"], ["suggest", "Προτάσεις τιμών αγοράς/πώλησης"]];
     box.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;"><b>⚙ ${esc(coinName(coin))} — ποιες ειδοποιήσεις να λαμβάνω</b>
         <button id="csClose" style="font-size:0.75rem; padding:0.15rem 0.45rem;">✕</button></div>
       <div style="margin-top:0.4rem;">${L.map(([k, l]) => `<label class="al-row" style="margin:0.2rem 0;"><input type="checkbox" data-cs="${k}" ${cats.includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div>
-      <div class="al-note" style="margin-top:0.3rem;">Ισχύει μόνο για αυτό το νόμισμα, σε όλους τους τρόπους ειδοποίησης (ήχος, browser, ntfy, Telegram) και στο Worker 24/7 μετά την αποθήκευση στο GitHub. Οι κανόνες των μη τσεκαρισμένων κατηγοριών δεν στέλνουν, αλλά, αν είναι ενεργοί, τροφοδοτούν τις προτάσεις τιμών.</div>`;
+      <div class="al-note" style="margin-top:0.3rem;">Ισχύει μόνο για αυτό το νόμισμα, σε όλους τους τρόπους ειδοποίησης (ήχος, browser, ntfy, Telegram) και στο Worker 24/7 μετά την αποθήκευση στο GitHub. Οι κανόνες των μη τσεκαρισμένων κατηγοριών δεν στέλνουν, αλλά, αν είναι ενεργοί, τροφοδοτούν τις προτάσεις τιμών.</div>
+      <div style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.5rem;"><button id="csPull" style="flex:1; font-size:0.8rem;">⬇ Φόρτωση από GitHub</button><button id="csPush" style="flex:1; font-size:0.8rem;">☁ Αποθήκευση στο GitHub</button></div>
+      <div id="csStatus" class="al-note" style="margin-top:0.35rem;"></div>`;
     document.body.appendChild(box);
     $("csClose").onclick = () => box.remove();
+    $("csPull").onclick = (e) => { e.stopPropagation(); ghSetStatus("Φόρτωση…"); ghPull(true); };
+    $("csPush").onclick = () => ghPush(false);
     box.querySelectorAll("[data-cs]").forEach(cb => cb.addEventListener("change", () => {
       cfg.sendByCoin = cfg.sendByCoin || {};
       cfg.sendByCoin[coin] = [...box.querySelectorAll("[data-cs]")].filter(x => x.checked).map(x => x.dataset.cs);
       save();
+      if (!gh.token) ghSetStatus("⚠ Αποθηκεύτηκε μόνο σε αυτή τη συσκευή: λείπει το GitHub token (⚙ Ρυθμίσεις στην αρχική).", false);
+      else if (!gh.auto) ghSetStatus("Αποθηκεύτηκε σε αυτή τη συσκευή. Πάτα «Αποθήκευση στο GitHub» για να περάσει στις άλλες και στο Worker.");
+      else ghSetStatus("Αποθήκευση στο GitHub…");
     }));
   }
   $("modalSendBtn").addEventListener("click", (e) => { e.stopPropagation(); if (typeof currentModalCoinId !== "undefined" && currentModalCoinId) showCoinSend(currentModalCoinId); });
-  document.addEventListener("click", (e) => { const b = $("coinSendPop"); if (b && !b.contains(e.target)) b.remove(); });
+  document.addEventListener("click", (e) => { const b = $("coinSendPop"); if (b && e.target.isConnected && !b.contains(e.target)) b.remove(); });
   function showLastMsgs(coin) {
     let box = $("lastMsgs");
     if (box) { box.remove(); return; }
@@ -7904,7 +7930,7 @@ loadData();
     const pp = (h + l + c) / 3, r = h - l;
     return { R3: h + 2 * (pp - l), R2: pp + r, R1: 2 * pp - l, PP: pp, S1: 2 * pp - h, S2: pp - r, S3: l - 2 * (h - pp) };
   }
-  function techCheck(kind, candles, tf) {
+  function techCheck(kind, candles, tf, lvl) {
     // μόνο ΚΛΕΙΣΤΑ κεριά (το τελευταίο σχηματίζεται ακόμη)
     const cs = candles.slice(0, -1);
     const n = cs.length;
@@ -7917,6 +7943,15 @@ loadData();
       if (a === null || b === null) return null;
       if (kind === "rsi_os" && a >= 30 && b < 30) return hit(`RSI έπεσε κάτω από 30 (${b.toFixed(1)})`);
       if (kind === "rsi_ob" && a <= 70 && b > 70) return hit(`RSI ανέβηκε πάνω από 70 (${b.toFixed(1)})`);
+    } else if (kind === "rsi_mid_up" || kind === "rsi_mid_dn") {
+      const r = rsiSeries(closes), a = r[n - 2], b = r[n - 1], L = rsiLvl(lvl);
+      if (a === null || b === null) return null;
+      if (kind === "rsi_mid_up" && a <= L && b > L) return hit(`RSI πέρασε πάνω από το ${L} (${a.toFixed(1)} → ${b.toFixed(1)}) — η ορμή γίνεται ανοδική`);
+      if (kind === "rsi_mid_dn" && a >= L && b < L) return hit(`RSI πέρασε κάτω από το ${L} (${a.toFixed(1)} → ${b.toFixed(1)}) — η ορμή γίνεται πτωτική`);
+    } else if (kind === "macd_turn_up" || kind === "macd_turn_dn") {
+      const line = macdSeries(closes).macd;
+      if (kind === "macd_turn_up" && macdTurn(line, true)) return hit("η MACD άλλαξε κλίση: έπεφτε και άρχισε να ανεβαίνει — πρώιμη ένδειξη ανόδου");
+      if (kind === "macd_turn_dn" && macdTurn(line, false)) return hit("η MACD άλλαξε κλίση: ανέβαινε και άρχισε να πέφτει — πρώιμη ένδειξη πτώσης");
     } else if (kind === "macd_up" || kind === "macd_dn") {
       const h = macdSeries(closes).hist, a = h[n - 2], b = h[n - 1];
       if (a === null || b === null) return null;
@@ -8041,7 +8076,7 @@ loadData();
             } else if (res.off) st.armed = true;
           } else if (r.type === "tech") {
             const cs = await getCandles(r.coin, r.tf);
-            const res = techCheck(r.kind, cs, r.tf);
+            const res = techCheck(r.kind, cs, r.tf, r.lvl);
             if (res && st.last !== res.at) {
               st.last = res.at;
               const T = TECH[r.kind];
@@ -8062,7 +8097,7 @@ loadData();
     if (r.type === "book") return `${n}: ${bookLabel(r)}`;
     if (r.type === "deriv") return `${n}: ${derivLabel(r)}`;
     if (r.type === "suggest") return `${n} (${r.tf}): προτεινόμενες τιμές (όριο ${r.value}/100)`;
-    return `${n} (${r.tf}): ${TECH[r.kind].label}`;
+    return `${n} (${r.tf}): ${techLabel(r)}`;
   }
   function bookLabel(r) {
     return r.kind === "imb_buy" ? `βιβλίο: αγορές ≥ ${r.value}% (±1%)` : r.kind === "imb_sell" ? `βιβλίο: πωλήσεις ≥ ${r.value}% (±1%)`
@@ -8072,6 +8107,8 @@ loadData();
   const GHKEY = "crypto_tracker_gh_v1";
   let gh = { repo: "", branch: "main", path: "alerts-config.json", token: "", noTopic: false, auto: false, lastSha: "" };
   try { Object.assign(gh, JSON.parse(localStorage.getItem(GHKEY) || "{}")); } catch (e) {}
+  // στο GitHub Pages το repo προκύπτει από τη διεύθυνση (nick67.github.io/cryptotracker → nick67/cryptotracker)
+  if (!gh.repo && /\.github\.io$/i.test(location.hostname)) { const seg = location.pathname.split("/").filter(Boolean)[0]; if (seg && !/\.html?$/i.test(seg)) gh.repo = location.hostname.replace(/\.github\.io$/i, "") + "/" + seg; }
   const saveGh = () => { try { localStorage.setItem(GHKEY, JSON.stringify(gh)); } catch (e) {} };
   function buildExport() {
     return { priceSource, send: sendCats(cfg), sendByCoin: cfg.sendByCoin || {}, ntfy: gh.noTopic ? "" : cfg.ntfy, ntfyOn: cfg.ntfyOn !== false, tgOn: cfg.tgOn !== false, exported: new Date().toISOString(),
@@ -8079,11 +8116,11 @@ loadData();
   }
   const b64 = (str) => { const bytes = new TextEncoder().encode(str); let bin = ""; bytes.forEach(b => bin += String.fromCharCode(b)); return btoa(bin); };
   const unb64 = (b) => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, "")), c => c.charCodeAt(0)));
-  function ghSetStatus(msg, ok) { const el = $("ghStatus"); if (el) { el.textContent = msg; el.style.color = ok === true ? "#3ddc97" : ok === false ? "#ff5c6c" : ""; } }
-  function ghUrl() {
+  function ghSetStatus(msg, ok) { ["ghStatus", "csStatus"].forEach(id => { const el = $(id); if (el) { el.textContent = msg; el.style.color = ok === true ? "#3ddc97" : ok === false ? "#ff5c6c" : ""; } }); }
+  function ghUrl(readOnly) {
     const repo = gh.repo.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/$/, "");
     if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error("Γράψε το repo ως χρήστης/όνομα.");
-    if (!gh.token) throw new Error("Λείπει το GitHub token.");
+    if (!gh.token && !readOnly) throw new Error("Λείπει το GitHub token σε αυτή τη συσκευή (⚙ Ρυθμίσεις στην αρχική → Ρυθμίσεις GitHub).");
     const path = (gh.path || "alerts-config.json").replace(/^\/+/, "").split("/").map(encodeURIComponent).join("/");
     return `https://api.github.com/repos/${repo}/contents/${path}`;
   }
@@ -8095,7 +8132,55 @@ loadData();
     if (r.status === 409 || r.status === 422) return "Σύγκρουση εκδόσεων — πάτα ξανά το κουμπί.";
     return "Σφάλμα GitHub: HTTP " + r.status;
   }
-  let ghBusy = false, ghDirty = false;
+  // Ανάγνωση: με token αν υπάρχει· αν λείπει, έληξε ή δεν έχει πρόσβαση, δοκιμή χωρίς token (αρκεί για δημόσιο repo)
+  async function ghRead() {
+    const u = `${ghUrl(true)}?ref=${encodeURIComponent(gh.branch || "main")}`;
+    const pub = () => fetch(u, { headers: { Accept: "application/vnd.github+json" }, cache: "no-store" });
+    if (!gh.token) return { r: await pub(), badToken: false };
+    const r = await fetch(u, { headers: ghHeaders(), cache: "no-store" });
+    if (![401, 403, 404].includes(r.status)) return { r, badToken: false };
+    const r2 = await pub();
+    return r2.ok ? { r: r2, badToken: true } : { r, badToken: false };
+  }
+  /* Συγχώνευση: ό,τι άλλαξε σε αυτή τη συσκευή από τον τελευταίο συγχρονισμό (gh.base) μπαίνει πάνω στο αρχείο του GitHub */
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const snap = () => JSON.parse(JSON.stringify({ rules: cfg.rules, sendByCoin: cfg.sendByCoin || {}, send: sendCats(cfg), ntfyOn: cfg.ntfyOn !== false, tgOn: cfg.tgOn !== false }));
+  function parseRemote(content) {
+    const data = JSON.parse(unb64(content));
+    if (!Array.isArray(data.rules)) throw new Error("Το αρχείο δεν έχει έγκυρους κανόνες.");
+    const out = { rules: data.rules.map(({ name, sym, kraken, binance, ...rest }) => rest), sendByCoin: {}, ntfy: data.ntfy,
+      send: Array.isArray(data.send) ? data.send.filter(x => SEND_CATS.includes(x)) : sendCats({ only: data.only }),
+      ntfyOn: typeof data.ntfyOn === "boolean" ? data.ntfyOn : cfg.ntfyOn !== false, tgOn: typeof data.tgOn === "boolean" ? data.tgOn : cfg.tgOn !== false };
+    if (data.sendByCoin && typeof data.sendByCoin === "object") for (const [k, v] of Object.entries(data.sendByCoin)) if (Array.isArray(v)) out.sendByCoin[k] = v.filter(x => SEND_CATS.includes(x));
+    return out;
+  }
+  function mergeInto(remote, base, mine) {
+    const out = JSON.parse(JSON.stringify(remote)), B = new Map(base.rules.map(r => [r.id, r])), M = new Map(mine.rules.map(r => [r.id, r]));
+    const single = (r) => r.type === "tech" || r.type === "suggest";
+    let next = Math.max(0, ...[...remote.rules, ...mine.rules].map(r => parseInt(String(r.id).replace(/\D/g, "")) || 0)) + 1;
+    out.rules = out.rules.filter(r => !(B.has(r.id) && !M.has(r.id)));                    // σβήστηκαν εδώ
+    for (const r of mine.rules) {
+      if (B.has(r.id) && same(B.get(r.id), r)) continue;                                   // δεν άλλαξε εδώ → ισχύει του GitHub
+      let i = B.has(r.id) ? out.rules.findIndex(x => x.id === r.id) : -1;
+      if (i < 0 && single(r)) i = out.rules.findIndex(x => x.type === r.type && x.coin === r.coin && x.kind === r.kind);
+      if (i >= 0) out.rules[i] = { ...r, id: out.rules[i].id };
+      else out.rules.push(out.rules.some(x => x.id === r.id) ? { ...r, id: "r" + next++ } : r);
+    }
+    for (const k of new Set([...Object.keys(base.sendByCoin), ...Object.keys(mine.sendByCoin)])) if (!same(base.sendByCoin[k], mine.sendByCoin[k])) { if (mine.sendByCoin[k]) out.sendByCoin[k] = mine.sendByCoin[k]; else delete out.sendByCoin[k]; }
+    for (const k of ["send", "ntfyOn", "tgOn"]) if (!same(base[k], mine[k])) out[k] = mine[k];
+    return out;
+  }
+  function applyCfg(d) {
+    const key = (r) => JSON.stringify([r.type, r.coin, r.kind, r.dir, r.tf, r.value, r.lvl, r.on]), old = new Map(cfg.rules.map(r => [r.id, key(r)])), st = {};
+    d.rules.forEach(r => { if (state[r.id] && old.get(r.id) === key(r)) st[r.id] = state[r.id]; });   // ίδιοι κανόνες: κρατάμε την κατάσταση, για να μην ξαναστέλνουν το ίδιο μήνυμα
+    state = st;
+    cfg.rules = d.rules; cfg.sendByCoin = d.sendByCoin; cfg.send = d.send; delete cfg.only; cfg.ntfyOn = d.ntfyOn; cfg.tgOn = d.tgOn;
+    if (d.ntfy && !cfg.ntfy) cfg.ntfy = d.ntfy;
+    cfg.nextId = Math.max(cfg.nextId, ...cfg.rules.map(r => (parseInt(String(r.id).replace(/\D/g, "")) || 0) + 1));
+    ghSkipAuto = true; save(); ghSkipAuto = false; saveState(); badge(); render();
+    const pop = $("coinSendPop"); if (pop) { const c = pop.dataset.coin; pop.remove(); showCoinSend(c); }
+  }
+  let ghBusy = false, ghDirty = false, editSeq = 0;
   async function ghPush(silent) {
     if (ghBusy) { ghDirty = true; return false; }     // μία αποθήκευση τη φορά· οι νεότερες αλλαγές στέλνονται μετά
     ghBusy = true;
@@ -8103,15 +8188,17 @@ loadData();
       const url = ghUrl(), br = encodeURIComponent(gh.branch || "main");
       if (!silent) ghSetStatus("Αποθήκευση…");
       for (let attempt = 1; attempt <= 3; attempt++) {
-        let sha;
+        let sha, remote = null;
         const g = await fetch(`${url}?ref=${br}`, { headers: ghHeaders(), cache: "no-store" });
-        if (g.ok) sha = (await g.json()).sha; else if (g.status !== 404) throw new Error(ghErr(g, "το αρχείο"));
+        if (g.ok) { const gj = await g.json(); sha = gj.sha; if (gh.base && gh.lastSha && sha !== gh.lastSha) remote = parseRemote(gj.content); } else if (g.status !== 404) throw new Error(ghErr(g, "το αρχείο"));
         // Άλλη συσκευή άλλαξε το αρχείο από την τελευταία φορά που το είδαμε εμείς;
-        if (silent && sha && gh.lastSha && sha !== gh.lastSha) {
+        if (remote) { applyCfg(mergeInto(remote, gh.base, snap())); gh.base = remote; gh.lastSha = sha; saveGh(); }
+        else if (silent && sha && gh.lastSha && sha !== gh.lastSha) {
           ghSetStatus("⚠ Το αρχείο στο GitHub άλλαξε από άλλη συσκευή. Η αυτόματη αποθήκευση σταμάτησε για να μην το αντικαταστήσει. Πάτα «Φόρτωση από το GitHub» για να πάρεις τους νεότερους κανόνες ή «Αποθήκευση» για να τους αντικαταστήσεις με τους δικούς σου.", false);
           toast("Αλλαγή από άλλη συσκευή", "Οι κανόνες στο GitHub διαφέρουν. Άνοιξε τις Ειδοποιήσεις για να επιλέξεις.", "");
           return false;
         }
+        const seq = editSeq, base = snap();
         const body = { message: "Ενημέρωση κανόνων ειδοποιήσεων (Crypto Tracker)", content: b64(JSON.stringify(buildExport(), null, 2) + "\n"), branch: gh.branch || "main" };
         if (sha) body.sha = sha;
         const r = await fetch(url, { method: "PUT", headers: { ...ghHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -8120,7 +8207,9 @@ loadData();
           throw new Error("Άλλη συσκευή αποθηκεύει ταυτόχρονα. Δοκίμασε ξανά σε λίγα δευτερόλεπτα.");
         }
         if (!r.ok) throw new Error(ghErr(r, "το repo"));
-        try { gh.lastSha = (await r.json()).content.sha; saveGh(); } catch (e) {}
+        gh.base = base; if (seq === editSeq) gh.dirty = false;
+        try { gh.lastSha = (await r.json()).content.sha; } catch (e) {}
+        saveGh();
         ghSetStatus("✔ Αποθηκεύτηκε στο GitHub (" + new Date().toLocaleTimeString("el-GR") + "). Ο έλεγχος θα χρησιμοποιεί τους νέους κανόνες στον επόμενο κύκλο.", true);
         return true;
       }
@@ -8132,30 +8221,29 @@ loadData();
       if (ghDirty) { ghDirty = false; ghAutoPush(); }
     }
   }
-  async function ghPull() {
+  let ghLastPull = 0;
+  // auto = αυτόματη φόρτωση: δεν πειράζει τίποτα αν δεν άλλαξε το αρχείο και κρατά όσα άλλαξες εδώ χωρίς να έχουν αποθηκευτεί
+  async function ghPull(auto) {
+    if (auto && ghBusy) return true;
+    ghLastPull = Date.now();
     try {
-      const url = ghUrl(), br = encodeURIComponent(gh.branch || "main");
-      ghSetStatus("Φόρτωση…");
-      const r = await fetch(`${url}?ref=${br}`, { headers: ghHeaders() });
+      if (!auto) ghSetStatus("Φόρτωση…");
+      const { r, badToken } = await ghRead();
       if (!r.ok) throw new Error(ghErr(r, "το αρχείο"));
       const j = await r.json();
-      gh.lastSha = j.sha; saveGh();
-      const data = JSON.parse(unb64(j.content));
-      if (!Array.isArray(data.rules)) throw new Error("Το αρχείο δεν έχει έγκυρους κανόνες.");
-      const strip = ({ name, sym, kraken, binance, ...rest }) => rest;
-      cfg.rules = data.rules.map(strip);
-      cfg.nextId = Math.max(cfg.nextId, ...cfg.rules.map(r => parseInt(String(r.id).replace(/\D/g, "")) || 0)) + 1;
-      if (data.ntfy && !cfg.ntfy) cfg.ntfy = data.ntfy;
-      if (typeof data.ntfyOn === "boolean") cfg.ntfyOn = data.ntfyOn;
-      if (data.sendByCoin && typeof data.sendByCoin === "object") { cfg.sendByCoin = {}; for (const [k, v] of Object.entries(data.sendByCoin)) if (Array.isArray(v)) cfg.sendByCoin[k] = v.filter(x => SEND_CATS.includes(x)); }
-      if (Array.isArray(data.send)) cfg.send = data.send.filter(x => SEND_CATS.includes(x)); else if (["suggest", "price", "all"].includes(data.only)) { cfg.send = sendCats({ only: data.only }); }
-      if (typeof data.tgOn === "boolean") cfg.tgOn = data.tgOn;
-      state = {}; ghSkipAuto = true; save(); ghSkipAuto = false; saveState(); badge(); render();
-      ghSetStatus(`✔ Φορτώθηκαν ${cfg.rules.length} κανόνες από το GitHub.`, true);
-    } catch (e) { ghSetStatus("✖ " + (e.message || "Αποτυχία"), false); }
+      const warn = badToken ? " ⚠ Το token αυτής της συσκευής δεν ισχύει: η φόρτωση γίνεται, αλλά για αποθήκευση βάλε νέο στις ⚙ Ρυθμίσεις." : "";
+      if (!(auto && gh.base && j.sha === gh.lastSha)) {
+        const remote = parseRemote(j.content), keep = auto && gh.dirty && gh.base;
+        applyCfg(keep ? mergeInto(remote, gh.base, snap()) : remote);
+        gh.base = keep ? remote : snap(); gh.lastSha = j.sha; gh.dirty = !!keep; saveGh();
+        if (keep) ghAutoPush();
+      }
+      ghSetStatus(`✔ Συγχρονισμένο με το GitHub (${new Date().toLocaleTimeString("el-GR")}) — ${cfg.rules.length} κανόνες.${warn}`, !badToken);
+      return true;
+    } catch (e) { ghSetStatus("✖ Δεν φορτώθηκαν οι κανόνες: " + (e.message || "αποτυχία δικτύου"), false); return false; }
   }
   let ghTimer = 0, ghSkipAuto = false;
-  function ghAutoPush() { if (!ghSkipAuto && gh.auto && gh.repo && gh.token) { clearTimeout(ghTimer); ghTimer = setTimeout(() => ghPush(true), 2500); } }
+  function ghAutoPush() { if (!ghSkipAuto) { editSeq++; gh.dirty = true; saveGh(); } if (!ghSkipAuto && gh.auto && gh.repo && gh.token) { clearTimeout(ghTimer); ghTimer = setTimeout(() => ghPush(true), 2500); } }
 
   let alTab = "tech", selCoin = null, grSelId = null, ghOpen = false, setOpen = false, winCoin = null;
   const grpSummary = (g) => !g ? "" : g.rules.map(r => r.type === "tech" ? `${TECH[r.kind].label.split(" (")[0]} ${r.tf}` : r.type === "book" ? bookLabel(r) : r.type === "deriv" ? derivLabel(r) : `${r.type === "drop" ? "πτώση" : "άνοδος"} ≥${r.value}%`).join(" · ");
@@ -8187,6 +8275,7 @@ loadData();
         return `<div class="al-rule ${r && r.on ? "" : "off"}" title="${esc(TECH_INFO[kind])}">
           <input type="checkbox" data-tech="${kind}" ${r && r.on ? "checked" : ""}>
           <div class="al-txt">${esc(T.label)} <button class="icon-btn al-i" data-info="${kind}" title="${esc(TECH_INFO[kind])}">ⓘ</button><div class="al-explain" id="alx-${kind}" style="display:none;">${esc(TECH_INFO[kind])}</div></div>
+          ${T.lvl ? `<input type="number" data-lvl="${kind}" min="1" max="99" step="1" value="${rsiLvl(r && r.lvl)}" title="Όριο RSI (1–99)" style="width:4rem; flex:0 0 auto;">` : ""}
           <select data-tf="${kind}" ${r ? "" : "disabled"}>${TFS.map(t => `<option ${r && r.tf === t || (!r && t === "1h") ? "selected" : ""}>${t}</option>`).join("")}</select></div>`;
       }).join("");
       const ruleRow = (r) => `<div class="al-rule ${r.on ? "" : "off"}">
@@ -8223,7 +8312,7 @@ loadData();
           <label class="al-note">όριο βαθμολογίας (50–95):</label><input type="number" id="sgThr" min="50" max="95" value="${sg ? sg.value : 60}" style="width:4.5rem;">
           <button id="sgNow">Τι προτείνει τώρα;</button></div><div id="sgOut" class="al-note" style="white-space:pre-line; margin-top:0.3rem;"></div>`; })()}`;
     }
-    const shortTxt = (r) => r.type === "suggest" ? `προτάσεις τιμών ${r.tf}` : r.type === "book" ? bookLabel(r) : r.type === "deriv" ? derivLabel(r) : r.type === "tech" ? `${TECH[r.kind].label.split(" (")[0].replace("Κλείσιμο ", "")} ${r.tf}` : r.type === "price" ? `τιμή ${r.dir === "below" ? "≤" : "≥"} ${cur(r.cur)}${num(r.value)}` : `${r.type === "drop" ? "πτώση" : "άνοδος"} ≥${r.value}%`;
+    const shortTxt = (r) => r.type === "suggest" ? `προτάσεις τιμών ${r.tf}` : r.type === "book" ? bookLabel(r) : r.type === "deriv" ? derivLabel(r) : r.type === "tech" ? `${techLabel(r).split(" (")[0].replace("Κλείσιμο ", "")} ${r.tf}` : r.type === "price" ? `τιμή ${r.dir === "below" ? "≤" : "≥"} ${cur(r.cur)}${num(r.value)}` : `${r.type === "drop" ? "πτώση" : "άνοδος"} ≥${r.value}%`;
     const activeCoins = (selCoin ? [selCoin] : []).filter(id => rulesOf(id).some(r => r.on));
     const activeHtml = activeCoins.length ? activeCoins.map(id => `<div class="al-row" style="align-items:flex-start;">
         <button class="al-chip ${id === selCoin ? "sel" : ""}" data-coin="${id}" title="Άνοιγμα κανόνων ${esc(coinName(id))}">${esc(coinSym(id))}</button>
@@ -8266,7 +8355,7 @@ loadData();
           <input type="password" id="ghToken" value="${esc(gh.token)}" placeholder="GitHub token (fine-grained, Contents: Read and write, μόνο για αυτό το repo)" autocomplete="off">
           <label class="al-row"><input type="checkbox" id="ghNoTopic" ${gh.noTopic ? "checked" : ""}> Να μη γράφεται το θέμα ntfy στο αρχείο (το βάζω ως Secret NTFY_TOPIC)</label>
           <label class="al-row"><input type="checkbox" id="ghAuto" ${gh.auto ? "checked" : ""}> Αυτόματη αποθήκευση στο GitHub μετά από κάθε αλλαγή κανόνων</label>
-          <label class="al-row"><input type="checkbox" id="ghAutoLoad" ${gh.autoLoad ? "checked" : ""}> Αυτόματη φόρτωση από το GitHub με το άνοιγμα της εφαρμογής</label>
+          <label class="al-row"><input type="checkbox" id="ghAutoLoad" ${gh.autoLoad ? "checked" : ""}> Αυτόματη φόρτωση από το GitHub (στο άνοιγμα, στην επιστροφή στην εφαρμογή και κάθε 5 λεπτά — δεν χρειάζεται token)</label>
         </div>
         <div class="al-note">Το token αποθηκεύεται μόνο σε αυτόν τον browser και στέλνεται μόνο στο api.github.com. Φτιάξ' το από GitHub → Settings → Developer settings → Fine-grained tokens, με πρόσβαση μόνο σε αυτό το repo και δικαίωμα «Contents: Read and write».</div>
       </details>
@@ -8315,13 +8404,19 @@ ${syncHtml}
       body.querySelectorAll("[data-tech]").forEach(cb => cb.addEventListener("change", () => {
         const kind = cb.dataset.tech, tf = body.querySelector(`[data-tf="${kind}"]`).value;
         let r = cfg.rules.find(x => x.coin === selCoin && x.type === "tech" && x.kind === kind);
-        if (cb.checked) { if (r) { r.on = true; r.tf = tf; } else cfg.rules.push({ id: "r" + cfg.nextId++, on: true, type: "tech", coin: selCoin, kind, tf }); if (r) state[r.id] = {}; }
+        const li = body.querySelector(`[data-lvl="${kind}"]`), ex = li ? { lvl: rsiLvl(li.value) } : {};
+        if (cb.checked) { if (r) { r.on = true; r.tf = tf; Object.assign(r, ex); } else cfg.rules.push({ id: "r" + cfg.nextId++, on: true, type: "tech", coin: selCoin, kind, tf, ...ex }); if (r) state[r.id] = {}; }
         else if (r) cfg.rules = cfg.rules.filter(x => x !== r);
         save(); badge(); render(); if (cb.checked) evaluate();
       }));
       body.querySelectorAll("[data-tf]").forEach(sel => sel.addEventListener("change", () => {
         const r = cfg.rules.find(x => x.coin === selCoin && x.type === "tech" && x.kind === sel.dataset.tf);
         if (r) { r.tf = sel.value; state[r.id] = {}; save(); }
+      }));
+      body.querySelectorAll("[data-lvl]").forEach(inp => inp.addEventListener("change", () => {
+        inp.value = rsiLvl(inp.value);
+        const r = cfg.rules.find(x => x.coin === selCoin && x.type === "tech" && x.kind === inp.dataset.lvl);
+        if (r) { r.lvl = rsiLvl(inp.value); state[r.id] = {}; save(); render(); }
       }));
       $("alTechAll").addEventListener("click", () => {
         Object.keys(TECH).forEach(kind => { if (!cfg.rules.some(x => x.coin === selCoin && x.type === "tech" && x.kind === kind)) cfg.rules.push({ id: "r" + cfg.nextId++, on: true, type: "tech", coin: selCoin, kind, tf: "1h" }); else cfg.rules.find(x => x.coin === selCoin && x.type === "tech" && x.kind === kind).on = true; });
@@ -8398,7 +8493,7 @@ ${syncHtml}
     ghField("ghRepo", "repo"); ghField("ghBranch", "branch"); ghField("ghPath", "path"); ghField("ghToken", "token");
     ghField("ghNoTopic", "noTopic", true); ghField("ghAuto", "auto", true); ghField("ghAutoLoad", "autoLoad", true);
     $("ghPush").addEventListener("click", () => { ["ghRepo", "ghBranch", "ghPath", "ghToken"].forEach(id => $(id).dispatchEvent(new Event("change"))); ghPush(false); });
-    $("ghPull").addEventListener("click", () => { ["ghRepo", "ghBranch", "ghPath", "ghToken"].forEach(id => $(id).dispatchEvent(new Event("change"))); ghPull(); });
+    $("ghPull").addEventListener("click", () => { ["ghRepo", "ghBranch", "ghPath", "ghToken"].forEach(id => $(id).dispatchEvent(new Event("change"))); ghPull(false); });
     const tgSt = (m, ok) => { const el = $("tgStatus"); el.textContent = m; el.style.color = ok === true ? "#3ddc97" : ok === false ? "#ff5c6c" : ""; };
     const tgRead = () => { cfg.tgToken = $("tgToken").value.trim(); cfg.tgChat = $("tgChat").value.trim(); save(); };
     const tgChatOk = () => /^-?\d+$/.test(cfg.tgChat) || /^@\w+$/.test(cfg.tgChat);
@@ -8495,9 +8590,13 @@ ${syncHtml}
   badge();
   setInterval(evaluate, 60000);
   // αυτόματη φόρτωση κανόνων από το GitHub με το άνοιγμα (αν είναι ενεργή και υπάρχουν repo/token σε αυτή τη συσκευή)
-  if (gh.autoLoad && gh.repo && gh.token) ghPull().finally(() => setTimeout(evaluate, 1500));
+  // διαβάζει και χωρίς token. Ξαναδιαβάζει όταν επιστρέφεις στην εφαρμογή και κάθε 5 λεπτά όσο είναι ανοιχτή.
+  if (gh.autoLoad && gh.repo) ghPull(true).then(ok => { if (!ok) toast("Δεν φορτώθηκαν οι ρυθμίσεις από το GitHub", ($("ghStatus") || {}).textContent || "Έλεγξε τις ⚙ Ρυθμίσεις.", ""); }).finally(() => setTimeout(evaluate, 1500));
   else setTimeout(evaluate, 4000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) evaluate(); });
+  const typing = () => { const a = document.activeElement; return !!(a && a.closest("#alertsModal, #appSettingsModal") && /^(INPUT|SELECT)$/.test(a.tagName) && a.type !== "checkbox"); };
+  const refreshFromGh = (minAge) => gh.autoLoad && gh.repo && !document.hidden && !typing() && Date.now() - ghLastPull > minAge ? ghPull(true) : Promise.resolve();
+  setInterval(() => refreshFromGh(290000), 60000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshFromGh(10000).finally(evaluate); });
 })();
 </script>
 <script>

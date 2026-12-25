@@ -15,7 +15,7 @@
   "ntfy": "",
   "ntfyOn": false,
   "tgOn": true,
-  "exported": "2026-12-25T08:31:38.881Z",
+  "exported": "2026-12-25T08:32:05.409Z",
   "rules": [
     {
       "id": "r245",
@@ -116,6 +116,32 @@
       "kind": "rsi_mid_dn",
       "tf": "1h",
       "lvl": 50,
+      "name": "Solana",
+      "sym": "SOL",
+      "cur": "eur",
+      "kraken": "SOLEUR",
+      "binance": "SOLUSDT"
+    },
+    {
+      "id": "r435",
+      "on": true,
+      "type": "tech",
+      "coin": "solana",
+      "kind": "div_bull",
+      "tf": "1h",
+      "name": "Solana",
+      "sym": "SOL",
+      "cur": "eur",
+      "kraken": "SOLEUR",
+      "binance": "SOLUSDT"
+    },
+    {
+      "id": "r436",
+      "on": true,
+      "type": "tech",
+      "coin": "solana",
+      "kind": "div_bear",
+      "tf": "1h",
       "name": "Solana",
       "sym": "SOL",
       "cur": "eur",
